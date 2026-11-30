@@ -12,6 +12,10 @@
 
 namespace circuit {
 
+// Temporary low-priority patrol for a builder or static assistant. position is
+// the destination in world coordinates. An invalid position is replaced by an
+// offset from the assignee. The timeout is in frames and starts when the task
+// is created. Assigning a unit restarts it.
 class IPatrolTask: public IBuilderTask {
 public:
 	IPatrolTask(ITaskModule* mgr, Priority priority,

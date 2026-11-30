@@ -12,6 +12,9 @@
 
 namespace circuit {
 
+// Coordinates a raider squad, seeking targets or scout positions and regrouping
+// when needed. Additional assignees must match the leader's unit definition,
+// be nearby, and satisfy the task's attack-power limit.
 class CRaidTask final: public ISquadTask {
 public:
 	CRaidTask(ITaskModule* mgr, float maxPower, float powerMod);

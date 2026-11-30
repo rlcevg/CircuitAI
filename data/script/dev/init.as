@@ -4,6 +4,10 @@
 
 namespace Init {
 
+// Runs during AI initialization before the main behavior script. Return the
+// game's armor/category mapping and the names of JSON parts to load for the
+// selected profile. The map_waterislava option tells terrain analysis whether
+// to treat water as harmful.
 SInitInfo AiInit()
 {
 	AiLog("dev AngelScript Rules!");

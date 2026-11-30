@@ -58,7 +58,7 @@ void CSReclaimTask::Update()
 	if (circuit->GetEconomyManager()->IsMetalFull()) {
 		manager->AbortTask(this);
 	} else if ((++updCount % 4 == 0) && !units.empty()) {
-		// Check for damaged units
+		// Periodically prefer repairing a completed damaged friendly unit.
 		CBuilderManager* builderMgr = circuit->GetBuilderManager();
 		CAllyUnit* repairTarget = nullptr;
 		circuit->UpdateFriendlyUnits();

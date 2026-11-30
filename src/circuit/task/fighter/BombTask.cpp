@@ -210,7 +210,8 @@ void CBombTask::OnUnitIdle(CCircuitUnit* unit)
 
 void CBombTask::OnUnitDamaged(CCircuitUnit* unit, CEnemyInfo* attacker)
 {
-	// Do not retreat if bomber is close to target
+	// Suppress the shared damage/retreat response while within LOS radius of
+	// the selected target; without a target, use the shared response.
 	if (GetTarget() == nullptr) {
 		ISquadTask::OnUnitDamaged(unit, attacker);
 	} else {
@@ -223,6 +224,10 @@ void CBombTask::OnUnitDamaged(CCircuitUnit* unit, CEnemyInfo* attacker)
 
 void CBombTask::FindTarget()
 {
+	// Screen contacts for threat, speed and weapon category. Check for nearby
+	// friendlies only when allyAoe exceeds two map squares. Among accepted
+	// contacts, lower health wins; contacts beyond the current range limit
+	// supply a position for pathing instead of an immediate unit target.
 	// TODO: 1) Bombers should constantly harass undefended targets and not suicide.
 	//       2) Fat target getting close to base should gain priority and be attacked by group if high AA threat.
 	//       3) Avoid RoleAA targets.
@@ -337,6 +342,7 @@ void CBombTask::FindTarget()
 
 void CBombTask::ApplyTargetPath(const CQueryPathSingle* query)
 {
+	// Share a successful path at squad speed; otherwise return toward base.
 	pPath = query->GetPathInfo();
 
 	if (!pPath->posPath.empty()) {
@@ -348,6 +354,9 @@ void CBombTask::ApplyTargetPath(const CQueryPathSingle* query)
 
 void CBombTask::FallbackBasePos()
 {
+	// Ask for a path back toward base. A longer result is shared; an empty
+	// result falls back to fight orders toward the existing task position,
+	// which this function does not set to the base.
 	CCircuitAI* circuit = manager->GetCircuit();
 	CSetupManager* setupMgr = circuit->GetSetupManager();
 

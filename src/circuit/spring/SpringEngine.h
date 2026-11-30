@@ -12,6 +12,7 @@ struct SSkirmishAICallback;
 
 namespace circuit {
 
+// Non-owning access to the engine version through the direct C callback.
 class CEngine final {
 public:
 	CEngine(const struct SSkirmishAICallback* clb, int sAIId);

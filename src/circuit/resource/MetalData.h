@@ -32,14 +32,17 @@ class CMap;
 
 template <class T> class CRagMatrix;
 
+// Map-derived metal spots and their clusters, shared with managers that make
+// build and energy-network plans. A cluster groups nearby extractor sites;
+// its graph connects clusters so callers can search between them.
 class CMetalData final: public bwem::IGrid {
 public:
 	using ClusterGraph = lemon::SmartGraph;
 	using ClusterCostMap = ClusterGraph::EdgeMap<float>;
 
 	struct SMetal {
-		float income;
-		springai::AIFloat3 position;
+		float income;  // Expected metal yield supplied or estimated for this spot.
+		springai::AIFloat3 position;  // World-space extractor position.
 	};
 	using Metals = std::vector<SMetal>;
 	using PointPredicate = nanoflann::KNNCondResultSet<float, int>::Predicate;
@@ -47,8 +50,8 @@ public:
 	using IndicesDists = std::vector<std::pair<int, float>>;
 	struct SCluster {
 		MetalIndices idxSpots;
-		springai::AIFloat3 position;  // geoCentr
-		springai::AIFloat3 weightCentr;
+		springai::AIFloat3 position;  // X/Z center of enclosing circle; mean Y
+		springai::AIFloat3 weightCentr; // arithmetic mean, not income-weighted
 		float income;
 		float radius;
 	};
@@ -57,6 +60,8 @@ public:
 public:
 	CMetalData();
 	~CMetalData();
+	// Store the spot list and build the X/Z nearest-neighbor index. The const
+	// rvalue parameter is copied; callers must not assume it is moved from.
 	void Init(const Metals&& spots);
 
 	bool IsInitialized() const { return isInitialized; }
@@ -77,8 +82,10 @@ public:
 
 	const Metals& GetSpots() const { return spots; }
 
+	// Spatial queries use X/Z only. Nearest queries return -1 if no match.
 	const int FindNearestSpot(const springai::AIFloat3& pos) const;
 	const int FindNearestSpot(const springai::AIFloat3& pos, PointPredicate& predicate) const;
+	// Replace outIndices with unsorted spot indices and squared X/Z distances.
 	void FindSpotsInRadius(const springai::AIFloat3& pos, const float radius,
 			CMetalData::IndicesDists& outIndices) const;
 
@@ -89,21 +96,33 @@ public:
 	const ClusterGraph& GetClusterGraph() const { return clusterGraph; }
 	const ClusterCostMap& GetClusterEdgeCosts() const { return clusterEdgeCosts; }
 
-	/*
-	 * Hierarchical clusterization. Not reusable. Metric: complete link. Thread-unsafe
-	 */
+	// Merge spot groups while their complete-link distance is <= maxDistance:
+	// that distance is the largest pairwise distance between groups. distmatrix
+	// supplies pairwise costs and is modified during clustering. This also
+	// builds the cluster graph and search index; it is not thread-safe or reusable.
 	void Clusterize(float maxDistance, CRagMatrix<float>& distmatrix);
-	void Statistics();
+	void Statistics(); // Intended for one call: accumulated averages are not reset.
 
+	// Store the terrain pointer and sector dimensions, then release the
+	// temporary resource map. The disabled analysis leaves outSpots as supplied.
 	void AnalyzeMap(CCircuitAI* circuit, CMap* map, springai::Resource* res, bwem::IGrid* ter, F3Vec& outSpots);
 	virtual bool IsWalkable(int xSlope, int ySlope) const;  // x, y in slope map
+	// Append sampled resource-map candidates. Their Y coordinate carries income,
+	// not elevation; the caller converts it before storing the spot.
 	void MakeResourcePoints(CMap* map, springai::Resource* res, F3Vec& vectoredSpots);
 
 	const SMetal& operator[](int idx) const { return spots[idx]; }
 
+	// coords contains alternating X/Z values. Triangulate the points, discard
+	// edges that are long relative to the other sides of an adjacent triangle,
+	// and call addEdge with point indices. distance supplies the edge metric.
+	// If triangulation throws, MakeConvexHull provides a fallback chain.
 	static void TriangulateGraph(const std::vector<double>& coords,
 			std::function<float (std::size_t A, std::size_t B)> distance,
 			std::function<void (std::size_t A, std::size_t B)> addEdge);
+	// Order points around a pivot using a Graham-scan-style comparator. The
+	// open chain starts at the last point, then visits the pivot and remaining
+	// points. Requires at least one point.
 	static void MakeConvexHull(const std::vector<double>& coords,
 			std::function<void (std::size_t A, std::size_t B)> addEdge);
 private:

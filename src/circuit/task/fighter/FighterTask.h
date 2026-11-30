@@ -17,6 +17,9 @@ namespace circuit {
 
 class CEnemyInfo;
 
+// Shared combat assignment, target binding and retreat bookkeeping. Assigning
+// a unit adds its definition's power and installs optional rearm/special-weapon
+// actions. The target binds back to this task so enemy removal can invalidate it.
 class IFighterTask: public IUnitTask {
 public:
 	enum class FightType: char {RALLY = 0, GUARD, DEFEND, SCOUT, RAID, ATTACK, BOMB, MELEE, ARTY, AA, AH, SUPPORT, SUPER, _SIZE_};
@@ -33,6 +36,8 @@ public:
 	virtual void Update() override;
 
 	virtual void OnUnitIdle(CCircuitUnit* unit) override;
+	// Damage may request repair, retreat immediately, or defer retreat until
+	// idle when a nearby visible target can still be fought.
 	virtual void OnUnitDamaged(CCircuitUnit* unit, CEnemyInfo* attacker) override;
 	virtual void OnUnitDestroyed(CCircuitUnit* unit, CEnemyInfo* attacker) override;
 
@@ -41,7 +46,7 @@ public:
 
 	float GetAttackPower() const { return attackPower; }
 	CEnemyInfo* GetTarget() const { return target; }
-	void ClearTarget() { target = nullptr; }  // Only for ~CEnemyUnit
+	void ClearTarget() { target = nullptr; }  // Called while the enemy is being destroyed.
 
 	const std::set<CCircuitUnit*>& GetShields() const { return shields; }
 
@@ -52,8 +57,8 @@ protected:
 	FightType fightType;
 	springai::AIFloat3 position;  // attack/scout position
 
-	float attackPower;
-	float powerMod;
+	float attackPower;  // Sum of assigned unit-definition power values.
+	float powerMod;     // Multiplier used by derived tasks' threat decisions.
 
 	std::set<CCircuitUnit*> cowards;
 	std::set<CCircuitUnit*> shields;
@@ -63,7 +68,7 @@ protected:
 
 	int attackFrame;
 
-private:  // NOTE: Never assign directly, use SetTarget() to avoid access to a dead target
+private:  // SetTarget maintains the enemy-to-task binding used for invalidation.
 	CEnemyInfo* target;
 
 #ifdef DEBUG_VIS

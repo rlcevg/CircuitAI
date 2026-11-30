@@ -198,15 +198,16 @@ ISquadTask* ISquadTask::CheckMergeTask()
 		const AIFloat3& tp = candy->GetLeaderPos(frame);
 		const AIFloat3& taskPos = geom::is_valid(tp) ? tp : pos;
 
-		if (!terrainMgr->CanMoveToPos(area, taskPos)) {  // ensure that path always exists
+		if (!terrainMgr->CanMoveToPos(area, taskPos)) {  // screen by reachable terrain area
 			continue;
 		}
 
-		if (!query->IsSafeLine(pos, taskPos)) {  // ensure safe passage
+		if (!query->IsSafeLine(pos, taskPos)) {  // screen the direct line for threat
 			continue;
 		}
 
-		// Check time-distance to target
+		// Compare squared distance with the squared distance the slowest unit
+		// could cover in MAX_TRAVEL_SEC; this does not measure the actual route.
 		float sqDistCost = pos.SqDistance2D(taskPos);
 		if ((sqDistCost < metric) && (sqDistCost < sqMaxDistCost)) {
 			task = candy;
@@ -227,6 +228,10 @@ ISquadTask* ISquadTask::GetMergeTask()
 
 bool ISquadTask::IsMustRegroup()
 {
+	// Check periodically outside engagements. Regrouping requires net influence
+	// at the leader (ally minus enemy) to be greater than -INFL_EPS. Select a
+	// group position, then compare member distances with a threshold based on
+	// squad size and weapon range. A prolonged regroup may mark stragglers as stuck.
 	if ((State::ENGAGE == state) || (updCount % 16 != 15)) {
 		return false;
 	}
@@ -339,6 +344,10 @@ void ISquadTask::ActivePath(float speed)
 
 NSMicroPather::HitFunc ISquadTask::GetHitTest() const
 {
+	// Return a terrain visibility approximation used by path selection. It
+	// rejects very steep shots and walks the sector grid along a line, comparing
+	// sector maximum elevations with the interpolated shot height. It is not an
+	// engine projectile simulation; the callback borrows the terrain sectors.
 	CTerrainManager* terrainMgr = manager->GetCircuit()->GetTerrainManager();
 	const std::vector<SSector>& sectors = terrainMgr->GetAreaData()->sector;
 	const int sectorXSize = terrainMgr->GetSectorXSize();
@@ -389,6 +398,9 @@ void ISquadTask::Attack(const int frame)
 
 void ISquadTask::Attack(const int frame, const bool isGround)
 {
+	// A plane leader or large vertical separation triggers direct orders.
+	// Otherwise arrange each weapon-range group in an arc around the target.
+	// isGround requests a ground attack instead of a unit-targeted order.
 	const AIFloat3& tPos = GetTarget()->GetPos();
 	const bool isRepeatAttack = (frame >= attackFrame + FRAMES_PER_SEC * 3);
 	attackFrame = isRepeatAttack ? frame : attackFrame;

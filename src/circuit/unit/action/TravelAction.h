@@ -17,6 +17,8 @@ namespace circuit {
 
 constexpr float DUP_CMD_DIST = 512.f;
 
+// Shared waypoint tracking for move and fight actions. squareSize is the
+// path-grid cell width in world units; speed is the requested movement speed.
 class ITravelAction: public IUnitAction {
 public:
 	ITravelAction(CCircuitUnit* owner, Type type, int squareSize, float speed = NO_SPEED_LIMIT);
@@ -26,6 +28,8 @@ public:
 
 	virtual void OnEnd() override;
 
+	// Replace the shared path and restart at its first waypoint. A null path is
+	// allowed temporarily only when the caller puts the action into WAIT.
 	void SetPath(const std::shared_ptr<CPathInfo>& pPath, float speed = NO_SPEED_LIMIT);
 	const std::shared_ptr<CPathInfo>& GetPath() const { return pPath; }
 
@@ -33,6 +37,10 @@ public:
 	void InvalidateLastSector() { lastSector = -1; }
 
 protected:
+	// Advance toward a closer waypoint. A nonnegative result is the final
+	// waypoint index and provides stepSpeed for an order update. With -1, leave
+	// the engine queue as it is, even if empty. With -2, send a final order after
+	// marking the action finished. Requires a nonempty path.
 	int CalcSpeedStep(CCircuitAI* circuit, float& stepSpeed);
 
 	std::shared_ptr<CPathInfo> pPath;

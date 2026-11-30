@@ -291,6 +291,8 @@ void CAllyTeam::UpdateInLOS(CEnemyUnit* data, CCircuitDef::Id unitDefId)
 
 void CAllyTeam::Update(CCircuitAI* ai)
 {
+	// Only the authority updates shared data. One slot per threat period tries
+	// to schedule map and group updates. Other slots refresh batches of contacts.
 	if (circuit != ai) {
 		return;
 	}
@@ -304,6 +306,8 @@ void CAllyTeam::Update(CCircuitAI* ai)
 
 void CAllyTeam::EnqueueUpdate()
 {
+	// Skip this scheduling attempt while either subsystem is still updating.
+	// Each consumes prepared snapshots that must stay valid until it finishes.
 	if (enemyManager->IsUpdating() || mapManager->IsUpdating()) {
 		return;
 	}

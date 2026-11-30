@@ -77,6 +77,8 @@ void ITaskModule::AssignTask(CCircuitUnit* unit)
 
 void ITaskModule::DequeueTask(IUnitTask* task, bool done)
 {
+	// Mark dead before notifying scripts, then stop the task and return any
+	// remaining assignees to idle. The update sweep releases the reference later.
 	task->Dead();
 	TaskRemoved(task, done);
 	task->Stop(done);
@@ -126,7 +128,7 @@ void ITaskModule::Update()
 	}
 
 	int lastFrame = GetCircuit()->GetLastFrame();
-	// stagger the Update's
+	// Process a slice of live tasks per call to spread updates across frames.
 	unsigned int n = (updateTasks.size() / TEAM_SLOWUPDATE_RATE) + 1;
 
 	while ((updateIterator < updateTasks.size()) && (n != 0)) {
@@ -136,7 +138,7 @@ void ITaskModule::Update()
 			updateTasks.pop_back();
 			task->ClearRelease();  // delete task;
 		} else {
-			// NOTE: IFighterTask.timeout = 0
+			// lastTouched == -1 or a nonpositive timeout disables expiration.
 			int frame = task->GetLastTouched();
 			int timeout = task->GetTimeout();
 			if ((frame != -1) && (timeout > 0) && (lastFrame - frame >= timeout)) {

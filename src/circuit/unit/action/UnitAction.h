@@ -16,6 +16,9 @@ namespace circuit {
 
 class CCircuitUnit;
 
+// An ongoing behavior attached to one unit, such as moving or rearming.
+// A task can install several actions. The list updates active actions in
+// order. A blocking action stops the pass unless it is finishing.
 class IUnitAction: public IAction {
 public:
 	enum class Type: int {IDLE, MOVE, PRE_BUILD, BUILD,

@@ -18,11 +18,16 @@ namespace circuit {
 class IAction;
 class CCircuitAI;
 
+// Owns an ordered sequence of actions. Adding an action calls OnStart;
+// Update visits actions in order, allowing a blocking action to pause the
+// remainder. Removing or clearing an action deletes it.
 class CActionList {
 public:
 	CActionList();
 	virtual ~CActionList();
 
+	// Update active actions in order until a blocking action that is not in
+	// FINISH is reached. Finished actions remain until explicitly removed.
 	void Update(CCircuitAI* circuit);
 
 	void PushFront(IAction* action);
@@ -35,7 +40,7 @@ public:
 	IAction* Blocker() const { return blocker; }
 
 	bool IsEmpty() const { return actions.empty(); }
-	void Clear();
+	void Clear(); // Deletes owned actions; does not invoke OnEnd.
 
 protected:
 	IAction* Begin() const { return IsEmpty() ? &idleAction : actions.front(); }

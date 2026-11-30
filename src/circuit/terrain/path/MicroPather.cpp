@@ -63,6 +63,10 @@
 
 using namespace NSMicroPather;
 
+// Binary min-heap of cells waiting to be explored. totalCost is the priority:
+// for goal searches it includes the estimated remaining cost. myIndex lets
+// Update move a cell upward when a cheaper route to it has been discovered.
+// The backing array is reused by one search at a time and starts at index 1.
 class OpenQueueBH {
 public:
 	OpenQueueBH(PathNode** heapArray)
@@ -262,6 +266,9 @@ void CMicroPather::Reset()
 // must only be called once...
 PathNode* CMicroPather::AllocatePathNode()
 {
+	// Reserve one PathNode per padded movement-grid cell, including the border.
+	// Interior nodes use index2 to access the unpadded path grid. Border nodes
+	// have no corresponding path cell. This storage is reused across searches.
 	PathNode* result = 0x0;
 
 	if (availMem == 0) {
@@ -296,6 +303,8 @@ PathNode* CMicroPather::AllocatePathNode()
 
 void CMicroPather::GoalReached(PathNode* node, void* start, void* end, IndexVec* path)
 {
+	// Walk parent links from the reached cell back to the start, then store
+	// unpadded grid indices in start-to-goal order. Start == end is one cell.
 	path->clear();
 
 	if (start == end) {
@@ -358,6 +367,9 @@ inline float CMicroPather::LeastCostEstimateLocal(int xStart, int yStart)
 
 inline float CMicroPather::DiagonalDistance(int xStart, int yStart, int xEnd, int yEnd)
 {
+	// Octile distance: take as many diagonal steps as possible, then the
+	// remaining horizontal/vertical steps. It estimates geometry only and does
+	// not include obstacles, terrain penalties, or threat.
 	const int dx = abs(xStart - xEnd);
 	const int dy = abs(yStart - yEnd);
 //	const int strait = abs(dx - dy);
@@ -389,6 +401,8 @@ inline float CMicroPather::AxisCostEstimate(int xStart, int yStart)
 
 inline float CMicroPather::AxisDistance(int xStart, int yStart, int xEnd, int yEnd)
 {
+	// Wide-path search uses only cardinal moves. This heuristic deliberately
+	// returns the smaller axis distance when both differ, not their sum.
 	const int dx = abs(xStart - xEnd);
 	const int dy = abs(yStart - yEnd);
 	if ((dx > 0) && (dy > 0)) {
@@ -402,6 +416,9 @@ inline float CMicroPather::AxisDistance(int xStart, int yStart, int xEnd, int yE
 
 void CMicroPather::FixStartEndNode(void** startNode, void** endNode)
 {
+	// Move a node on the one-cell padding inward and remember the adjusted end
+	// coordinates for the heuristic. Inputs are encoded movement-grid indices;
+	// this is not a general clamp for arbitrary out-of-range positions.
 	size_t index = (size_t) *startNode;
 	int y = index / mapSizeX;
 	int x = index - y * mapSizeX;
@@ -602,6 +619,10 @@ int CMicroPather::Solve(void* startNode, void* endNode, VoidVec* path, float* co
 int CMicroPather::FindBestPathToAnyGivenPoint(void* startNode, VoidVec& endNodes,
 		VoidVec& targets, float maxThreat, IndexVec* path, float* cost)
 {
+	// A* keeps candidate cells in a priority queue ordered by known cost plus
+	// estimated remaining cost. The heuristic points toward a selected target,
+	// while any marked end node can finish the search. Each expansion considers
+	// eight neighbors and skips blocked or overly threatening cells.
 	assert(!isRunning);
 	isRunning = true;
 	*cost = 0.0f;
@@ -771,6 +792,9 @@ int CMicroPather::FindBestPathToAnyGivenPoint(void* startNode, VoidVec& endNodes
 int CMicroPather::FindBestPathToPointOnRadius(void* startNode, void* endNode,
 		int radius, float minThreat, float maxThreat, HitFunc hitTest, IndexVec* path, float* cost)
 {
+	// radius is in path cells measured from endNode's cell. A nonpositive
+	// radius fails immediately. Any explored cell inside the circle that
+	// passes hitTest can be the endpoint.
 	assert(!isRunning);
 	isRunning = true;
 	*cost = 0.0f;
@@ -807,7 +831,8 @@ int CMicroPather::FindBestPathToPointOnRadius(void* startNode, void* endNode,
 		open.Push(tempStartNode);
 	}
 
-	// make the radius
+	// Precompute the horizontal half-width of each row of the circular target
+	// region, so the inner loop can test membership without taking square roots.
 	size_t indexEnd = (size_t)endNode;
 	int y = indexEnd / mapSizeX;
 	int x = indexEnd - y * mapSizeX;
@@ -935,6 +960,11 @@ int CMicroPather::FindBestPathToPointOnRadius(void* startNode, void* endNode,
 int CMicroPather::FindWidePathToBus(void* startNode, VoidVec& endNodes,
 		const int howWide, IndexVec* path, float* cost)
 {
+	// This search moves through four cardinal neighbors, unlike the regular
+	// eight-neighbor search. At each candidate it tests a pattern of movement
+	// cells based on howWide; widths outside 1..3 use the 4-wide pattern.
+	// Its cells represent an approximate reservation corridor, not an exact
+	// collision test for the engine's unit footprint.
 	assert(!isRunning);
 	isRunning = true;
 	*cost = 0.0f;
@@ -1004,6 +1034,9 @@ int CMicroPather::FindWidePathToBus(void* startNode, VoidVec& endNodes,
 
 			const float nodeCostFromStart = node->costFromStart;
 
+			// A candidate is usable only if all cells in its selected width
+			// pattern pass the movement-cost threshold. Some patterns are not
+			// filled squares (for example width 3 tests a five-cell cross).
 			for (int i = 0; i < 4; ++i) {
 				const int indexEnd = offsets[i] + indexStart;
 
@@ -1128,6 +1161,11 @@ int CMicroPather::FindWidePathToBus(void* startNode, VoidVec& endNodes,
 
 void CMicroPather::MakeCostMap(void* startNode, float maxThreat, std::vector<float>& costMap)
 {
+	// Seed the start cell at zero even if it is blocked or above maxThreat.
+	// Explore outward without a goal heuristic. totalCost chooses which route
+	// to expand, while costFromStart is written to the output map. Both include
+	// threat. The output cost treats small reservations differently from
+	// structure-sized movement costs.
 	assert(!isRunning);
 	isRunning = true;
 
@@ -1173,7 +1211,7 @@ void CMicroPather::MakeCostMap(void* startNode, float maxThreat, std::vector<flo
 		#endif
 
 		float nodeCostFromStart = node->totalCost;  // replacing costFromStart by totalCost as there's no heuristic
-		float travelNumFromStart = node->costFromStart;  // re-purpose to hold only travel distance
+		float travelNumFromStart = node->costFromStart;  // separate output cost, not geometric distance
 		costMap[node->index2] = travelNumFromStart;
 
 		for (int i = 0; i < 8; ++i) {
@@ -1246,6 +1284,11 @@ void CMicroPather::MakeCostMap(void* startNode, float maxThreat, std::vector<flo
 
 size_t CMicroPather::RefinePath(IndexVec& path)
 {
+	// Try skipping initial waypoints along a straight line. The start and the
+	// cells along the line must stay at or below THREAT_EPSILON. For each cell
+	// after the start, check blockage separately from its extra terrain penalty
+	// (moveFun), which must be at most the start cell's penalty plus MOVE_EPSILON.
+	// Return the index of the first remaining waypoint in the grid path.
 	if (threatArray[path[0]] > THREAT_EPSILON) {
 		return 0;
 	}
@@ -1285,7 +1328,7 @@ size_t CMicroPather::RefinePath(IndexVec& path)
 	};
 
 	int l = 1;
-	int r = /*std::min<int>(*/path.size() - 1/*, 10)*/;  // NOTE: start and end always present in path
+	int r = /*std::min<int>(*/path.size() - 1/*, 10)*/;  // path may contain a single node when start equals end
 
 	while (l <= r) {
 		int m = (l + r) / 2;  // floor

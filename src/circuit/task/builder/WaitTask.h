@@ -12,6 +12,7 @@
 
 namespace circuit {
 
+// Timed mobile-builder wait that can switch to retreat when damaged.
 class CBWaitTask final: public IWaitTask {
 public:
 	CBWaitTask(ITaskModule* mgr, int timeout);

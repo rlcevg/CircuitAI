@@ -92,8 +92,9 @@ constexpr uint32_t VERSION_SAVE = 5;
 
 std::unique_ptr<CGameAttribute> CCircuitAI::gameAttribute(nullptr);
 unsigned int CCircuitAI::gaCounter = 0;
-// HAX to fix event sequence UnitCreated=>UnitDestroyed=>UnitFinished within single frame
-std::set<ICoreUnit::Id> destroyed;  // in current frame, between Update events
+// IDs destroyed since the last Update, shared across AI instances. A late
+// UnitFinished event uses this set to avoid registering a dead unit again.
+std::set<ICoreUnit::Id> destroyed;
 
 CCircuitAI::CCircuitAI(OOAICallback* clb)
 		: eventHandler(&CCircuitAI::HandleGameEvent)
@@ -185,9 +186,9 @@ void CCircuitAI::MobileSlave(int newTeamId)
 	std::vector<CCircuitUnit*> clean;
 	for (auto& kv : teamUnits) {
 		CCircuitUnit* unit = kv.second;
-		// NOTE: springai::Economy::SendUnits won't send unfinished nanoframes,
-		//       and it does cause issues when UnitFinished arrives
-		//       but UnitDestroyed already cleaned its data.
+		// The engine rejects unfinished units when applying an AI share. Keep
+		// their local state: deleting it here would leave a later UnitFinished
+		// event without that state.
 		if (unit->GetCircuitDef()->IsMobile()
 			&& !unit->GetCircuitDef()->IsRoleBuilder()
 			&& !unit->GetUnit()->IsBeingBuilt())
@@ -324,6 +325,13 @@ int CCircuitAI::HandleGameEvent(int topic, const void* data)
 
 			ret = this->UnitCaptured(evt->unitId, evt->oldTeamId, evt->newTeamId);
 		} break;
+		// Sensor entry first resolves or registers this AI's CEnemyInfo through
+		// the ally team, then forwards the event to the shared map manager via
+		// CAllyTeam. Radar entry may create a contact without a known unit type;
+		// LOS (line of sight) entry tries to resolve that type first. Non-authority
+		// allies look up the authority's shared contact instead of creating it.
+		// For LOS and radar entry, isReal == false skips the event. With a true
+		// flag, a missing contact is an event error.
 		case EVENT_ENEMY_ENTER_LOS: {
 			TRACY_TOPIC("EVENT_ENEMY_ENTER_LOS", EnemyEnterLOS);
 
@@ -411,7 +419,9 @@ int CCircuitAI::HandleGameEvent(int topic, const void* data)
 		case EVENT_COMMAND_FINISHED: {
 			TRACY_TOPIC("EVENT_COMMAND_FINISHED", CommandFinished);
 
-			// FIXME: commandId always == -1, no use
+			// Handling is disabled. commandId is the AI's tracking ID for an
+			// asynchronous command, or -1 for a regular command. commandTopicId
+			// identifies the AI command type.
 //			struct SCommandFinishedEvent* evt = (struct SCommandFinishedEvent*)data;
 //			CCircuitUnit* unit = GetTeamUnit(evt->unitId);
 //			springai::Command* command = WrappCurrentCommand::GetInstance(skirmishAIId, evt->unitId, evt->commandId);
@@ -574,6 +584,10 @@ int CCircuitAI::Init(int skirmishAIId, const struct SSkirmishAICallback* sAICall
 	scheduler = std::make_shared<CScheduler>();
 	scheduler->Init(scheduler);
 
+	// Configuration is loaded in stages: options select the profile, then its
+	// early script supplies config-part names, armor and category mappings.
+	// Unit/terrain definitions are built before
+	// managers and the main script can use them.
 	InitRoles();  // core c++ implemented roles
 	const std::string profile = InitOptions();  // Inits GameAttribute
 	scriptManager = std::make_shared<CScriptManager>(this);
@@ -648,6 +662,8 @@ int CCircuitAI::Init(int skirmishAIId, const struct SSkirmishAICallback* sAICall
 	militaryManager->InitHandlers();
 
 	// TODO: Remove EconomyManager from module (move abilities to BuilderManager).
+	// The order matters: each module sees unit events in this sequence, and
+	// economy handlers can rely on an earlier module assigning a unit manager.
 	modules.push_back(militaryManager);
 	modules.push_back(builderManager);
 	modules.push_back(factoryManager);  // NOTE: Contains special last-module unit handlers.
@@ -814,6 +830,8 @@ int CCircuitAI::Release(int reason)
 
 int CCircuitAI::Update(int frame)
 {
+	// Reset the late UnitFinished filter. UpdateActions deletes dead units
+	// still on the action list.
 	destroyed.clear();
 	lastFrame = frame;
 	if (isResigned) {
@@ -837,6 +855,9 @@ int CCircuitAI::Update(int frame)
 		}
 	}
 
+	// Invoke the ally-team update first. The authority may refresh a batch or
+	// enqueue shared-map work; subsequent jobs use data published so far, not
+	// necessarily the result of work just queued on a worker.
 	allyTeam->Update(this);
 
 	scheduler->ProcessJobs(frame);
@@ -1071,6 +1092,8 @@ int CCircuitAI::UnitCreated(CCircuitUnit* unit, CCircuitUnit* builder)
 
 int CCircuitAI::UnitFinished(CCircuitUnit* unit)
 {
+	// Some engine or game callbacks arrive out of the usual created/finished
+	// order. Ignore a finish if the unit is still unfinished or has no task.
 	if (unit->GetUnit()->IsBeingBuilt() || (unit->GetTask() == nullptr)) {
 		// NOTE: unit->GetTask()=nullptr in case of UnitCreated=>UnitDestroyed=>UnitFinished sequence
 		// and unit->GetUnit()->IsBeingBuilt() when spawned full health by gadget UnitFinished=>UnitCreated
@@ -1100,6 +1123,9 @@ int CCircuitAI::UnitFinished(CCircuitUnit* unit)
 		setupManager->SetCommander(unit);
 	}
 
+	// Apply the definition's build cooldown, then initialize repair, on/off and
+	// optional cloak settings before notifying modules. CmdFireAtRadar is
+	// currently a no-op in the unit wrapper.
 	unit->GetCircuitDef()->AdjustSinceFrame(lastFrame);
 	TRY_UNIT(this, unit,
 		unit->CmdFireAtRadar(true);
@@ -1150,6 +1176,8 @@ int CCircuitAI::UnitMoveFailed(CCircuitUnit* unit)
 		return 0;  // signaling: OK
 	}
 
+	// IsMoveFailed counts repeated failures. Once its threshold is exceeded,
+	// stop the unit and request reclaim; otherwise let its current task retry.
 	if (unit->IsMoveFailed(lastFrame)) {
 		TRY_UNIT(this, unit,
 			unit->CmdStop();
@@ -1169,11 +1197,14 @@ int CCircuitAI::UnitDamaged(CCircuitUnit* unit, ICoreUnit::Id attackerId, int we
 	unit->SetDamagedFrame(lastFrame);
 	CEnemyInfo* attacker = GetEnemyInfo(attackerId);
 
+	// A known decoy's weapon gives us a candidate for its actual type. When
+	// the attacker is absent from both enemy and friendly lookups, use a valid
+	// weapon definition and nonzero direction to estimate an unseen contact.
 	if (IsValidWeaponDefId(weaponId)) {
 		if (attacker != nullptr) {
 			CheckDecoy(attacker, weaponId);
 		} else if ((dir != ZeroVector) && (GetFriendlyUnit(attackerId) == nullptr)) {
-			CreateFakeEnemy(weaponId, unit->GetPos(lastFrame), dir);  // currently only for threatmap
+			CreateFakeEnemy(weaponId, unit->GetPos(lastFrame), dir);
 		}
 	}
 
@@ -1199,6 +1230,8 @@ int CCircuitAI::UnitDestroyed(CCircuitUnit* unit, CEnemyInfo* attacker)
 
 int CCircuitAI::UnitGiven(ICoreUnit::Id unitId, int oldTeamId, int newTeamId)
 {
+	// A formerly hostile unit may be transferred to any team, so retire its
+	// enemy contact before checking whether this AI received the unit.
 	CEnemyInfo* enemy = GetEnemyInfo(unitId);
 	if (enemy != nullptr) {
 		allyTeam->DyingEnemy(enemy->GetData(), lastFrame);
@@ -1234,6 +1267,8 @@ int CCircuitAI::UnitGiven(ICoreUnit::Id unitId, int oldTeamId, int newTeamId)
 
 int CCircuitAI::UnitCaptured(ICoreUnit::Id unitId, int oldTeamId, int newTeamId)
 {
+	// This path handles units leaving our team. Notify modules while the
+	// wrapper still exists, then unregister it for deferred deletion.
 	// it might not have been captured from us! Could have been captured from another team
 	if (teamId != oldTeamId) {
 		return 0;  // signaling: OK
@@ -1262,7 +1297,9 @@ int CCircuitAI::EnemyEnterLOS(CEnemyInfo* enemy)
 	if (!isSuddenThreat) {
 		return 0;  // signaling: OK
 	}
-	// Force unit's reaction
+	// Set a due frame one threat-update interval ahead for nearby owned units
+	// with a task. ForceUpdate preserves any pending request. Tasks can check
+	// IsForceUpdate when due.
 	auto& friendlies = callback->GetFriendlyUnitIdsIn(enemy->GetPos(), 1000.0f);
 	if (friendlies.empty()) {
 		return 0;  // signaling: OK
@@ -1340,6 +1377,9 @@ int CCircuitAI::PlayerCommand(const std::vector<CCircuitUnit*>& units)
 
 int CCircuitAI::Load(std::istream& is)
 {
+	// The engine already owns the restored game objects. Recreate AI wrappers
+	// and initial lifecycle state from those objects before loading module and
+	// script state, which can refer to the registered unit IDs.
 	isSavegame = true;
 	isLoadSave = true;
 
@@ -1375,6 +1415,8 @@ int CCircuitAI::Load(std::istream& is)
 		}
 	}
 
+	// Rebuild contacts visible through the callback rather than deserializing
+	// the old enemy cache. The normal contact handlers rebuild map bookkeeping.
 	auto& enemies = callback->GetEnemyUnits();
 	for (Unit* e : enemies) {
 		if (GetEnemyInfo(e->GetUnitId()) != nullptr) {
@@ -1394,6 +1436,8 @@ int CCircuitAI::Load(std::istream& is)
 			versionLoad, lastFrame, sideId, GetCircuitDefs().size(), teamUnits.size(), enemyInfos.size());
 #endif
 
+	// Read native modules first and script-owned data second, in the same
+	// order used by Save. The main UnitFinished hook is suppressed during load.
 	for (auto& module : modules) {
 		is >> *module;
 	}
@@ -1407,6 +1451,8 @@ int CCircuitAI::Load(std::istream& is)
 
 int CCircuitAI::Save(std::ostream& os)
 {
+	// This is the AI's binary state, not the engine's unit/world save. The
+	// version and ordering must match Load and the individual module formats.
 	utils::binary_write(os, VERSION_SAVE);
 	utils::binary_write(os, lastFrame);
 	utils::binary_write(os, sideId);
@@ -1608,6 +1654,10 @@ void CCircuitAI::UnregisterEnemyInfo(CEnemyInfo* enemy)
 
 void CCircuitAI::CreateFakeEnemy(int weaponId, const AIFloat3& startPos, const AIFloat3& dir)
 {
+	// An unseen attacker is estimated from the weapon's possible unit types and
+	// firing direction. Reuse a matching contact when found. Otherwise add a
+	// temporary contact that contributes to threat and group estimates and has
+	// no engine unit ID to target.
 	const SWeaponToUnitDef& wuDef = weaponToUnitDefs[weaponId];
 	if (wuDef.ids.empty()) {
 		return;
@@ -1616,6 +1666,9 @@ void CCircuitAI::CreateFakeEnemy(int weaponId, const AIFloat3& startPos, const A
 	const AIFloat3 enemyPos = CTerrainManager::CorrectPosition(startPos, dir, range);  // range adjusted
 	CEnemyUnit* enemy = allyTeam->GetEnemyOrFakeIn(startPos, dir, range, enemyPos, range * 0.2f, wuDef.ids);
 	if (enemy == nullptr) {
+		// Choose the mobile candidate with the lowest definition ID and keep it
+		// for up to a minute. With only stationary candidates, use the lowest
+		// stationary definition ID for up to 20 minutes.
 		int timeout = lastFrame;
 		CCircuitDef::Id defId;
 		if (wuDef.mobileIds.empty()) {  // static
@@ -1635,6 +1688,8 @@ void CCircuitAI::CreateFakeEnemy(int weaponId, const AIFloat3& startPos, const A
 
 void CCircuitAI::CheckDecoy(CEnemyInfo* enemy, int weaponId)
 {
+	// Guess the actual type from the lowest unit definition ID mapped to this
+	// weapon. Multiple unit types can use the same weapon.
 	CCircuitDef* edef = enemy->GetCircuitDef();
 	if ((edef != nullptr) && edef->IsDecoy()) {
 		const SWeaponToUnitDef& wuDef = weaponToUnitDefs[weaponId];
@@ -1673,7 +1728,8 @@ void CCircuitAI::UpdateActions()
 		actionIterator = 0;
 	}
 
-	// stagger the Update's
+	// Spread action updates over several frames. Dead units remain allocated
+	// until this pass removes them from the action list and deletes them.
 	unsigned int n = (actionUnits.size() / ACTION_UPDATE_RATE) + 1;
 
 	while ((actionIterator < actionUnits.size()) && (n != 0)) {
@@ -1741,6 +1797,9 @@ void CCircuitAI::InitRoles()
 
 void CCircuitAI::InitUnitDefs(const CCircuitDef::SArmorInfo& armor, float& outDcr)
 {
+	// Build cached AI definitions from engine definitions. armor groups damage
+	// categories for scoring; outDcr receives the largest decloak distance.
+	// Reserve before taking addresses so defsByName pointers remain stable.
 	gameAttribute->GetTerrainData().Init(this);
 
 	Resource* resM = callback->GetResourceByName(RES_NAME_METAL);
@@ -1771,6 +1830,8 @@ void CCircuitAI::InitUnitDefs(const CCircuitDef::SArmorInfo& armor, float& outDc
 	delete resM;
 	delete resE;
 
+	// A second pass can now look up other unit definitions (factory products)
+	// while assigning terrain movement types.
 	for (CCircuitDef& cdef : GetCircuitDefs()) {
 		cdef.Init(this);
 	}
@@ -1778,6 +1839,9 @@ void CCircuitAI::InitUnitDefs(const CCircuitDef::SArmorInfo& armor, float& outDc
 
 void CCircuitAI::BindUnitToWeaponDefs(CCircuitDef::Id unitDefId, const std::set<CWeaponDef::Id>& weaponDefs, bool isMobile)
 {
+	// Reverse lookup for damage events with no known attacker: map each weapon
+	// to the unit types that can carry it, keeping mobile and static candidates
+	// separately for the fake-contact lifetime/selection heuristic.
 	if (isMobile) {
 		for (CWeaponDef::Id weaponDefId : weaponDefs) {
 			SWeaponToUnitDef& wuDef = weaponToUnitDefs[weaponDefId];

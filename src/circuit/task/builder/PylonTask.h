@@ -14,6 +14,10 @@ namespace circuit {
 
 class IGridLink;
 
+// Builds a pylon for an energy-grid link. The constructor marks a non-null
+// link as being built, even before task activation; finish or cancellation
+// clears that mark.
+// Finishing also asks the economy manager to reconsider remaining pylon work.
 class CBPylonTask final: public IBuilderTask {
 public:
 	CBPylonTask(ITaskModule* mgr, Priority priority,

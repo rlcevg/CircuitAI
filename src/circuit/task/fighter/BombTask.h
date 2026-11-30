@@ -12,6 +12,9 @@
 
 namespace circuit {
 
+// Coordinates a bomber squad, selecting targets and paths while allowing it
+// to regroup or withdraw. It suppresses the common damage retreat response
+// when an assignee is close to its current target.
 class CBombTask final: public ISquadTask {
 public:
 	CBombTask(ITaskModule* mgr, float powerMod);

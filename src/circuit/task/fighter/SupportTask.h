@@ -12,6 +12,9 @@
 
 namespace circuit {
 
+// Moves support units toward reachable attack squads, or defence squads when
+// no attack squad exists. Without a suitable squad it waits near its fallback
+// position; path selection runs asynchronously.
 class CSupportTask final: public IFighterTask {
 public:
 	CSupportTask(ITaskModule* mgr);

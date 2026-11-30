@@ -12,6 +12,10 @@
 
 namespace circuit {
 
+// Periodically look for a manual-fire target within range (in world units).
+// Selecting a target blocks later actions until the next scan reevaluates the
+// flag. The non-DGun fire wrappers are currently disabled, though non-plane
+// units on that path can still get a move order from ManualFire.
 class CDGunAction final: public IUnitAction {
 public:
 	CDGunAction(CCircuitUnit* owner, float range);

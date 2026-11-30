@@ -14,6 +14,7 @@
 
 namespace circuit {
 
+// Shared list of geothermal build positions, populated once by EnergyManager.
 class CEnergyData final {
 public:
 	using Geos = std::vector<springai::AIFloat3>;

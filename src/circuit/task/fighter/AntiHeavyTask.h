@@ -12,6 +12,8 @@
 
 namespace circuit {
 
+// A squad for countering enemies classified as heavy. It can merge or regroup,
+// and periodically ends when the tracked heavy-role enemy cost falls below 1.
 class CAntiHeavyTask final: public ISquadTask {
 public:
 	CAntiHeavyTask(ITaskModule* mgr, float powerMod);

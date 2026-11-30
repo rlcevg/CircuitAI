@@ -51,6 +51,8 @@ void CCaptureAction::Update(CCircuitAI* circuit)
 	const float metalIncome = circuit->GetEconomyManager()->GetAvgMetalIncome() * 0.5f;
 	const float energyIncome = circuit->GetEconomyManager()->GetAvgEnergyIncome() * 0.5f;
 
+	// Prefer a nearby neutral. Exclude allied units, unsafe locations, and
+	// known types that cannot be captured or would exceed the income budget.
 	const std::vector<Unit*>& neutrals = clb->GetNeutralUnitsIn(pos, range);
 	if (!neutrals.empty()) {
 		float minSqDist = SQUARE(range);
@@ -96,6 +98,8 @@ void CCaptureAction::Update(CCircuitAI* circuit)
 		}
 	}
 
+	// If no neutral qualified, consider nearby enemy contacts. Known enemy
+	// types must be capturable and not too fast for this unit's heuristic.
 	const std::vector<CCircuitUnit::Id>& enemies = clb->GetEnemyUnitIdsIn(pos, range);
 	if (enemies.empty()) {
 		return;

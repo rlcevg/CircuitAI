@@ -32,6 +32,9 @@ namespace circuit {
 class CCircuitAI;
 class CCircuitUnit;
 
+// Connects the profile's AngelScript entry points to the AI lifecycle.
+// The short-lived init module supplies configuration metadata; the main
+// module supplies startup, update, message and unit-event hooks.
 class CInitScript final: public IScript {
 public:
 	struct SInitInfo {
@@ -54,11 +57,19 @@ public:
 	CInitScript(CScriptManager* scr, CCircuitAI* circuit);
 	virtual ~CInitScript();
 
+	// Load profile/init.as and call Init::AiInit when present. Append its JSON
+	// part names to outCfgParts and copy its armor mapping to outArmor; category
+	// names are converted to game masks. False means the module failed to load;
+	// a missing or failed AiInit does not by itself make this method return false.
 	bool InitConfig(const std::string& profile,
 			std::vector<std::string>& outCfgParts, CCircuitDef::SArmorInfo& outArmor);
 
+	// Register native types and functions before the manager bindings.
 	void RegisterCore();
 	void RegisterMgr();
+	// Load main.as, resolve the optional event hooks, and run Main::AiMain.
+	// Return false if the module fails to load or AiMain is missing. Once
+	// AiMain is found, this returns true even if the script fails to finish.
 	bool Init() override;
 	// script hooks
 	void Update();

@@ -12,6 +12,8 @@
 
 namespace circuit {
 
+// Cached weapon definition values used by the AI. Owns the generated engine
+// definition wrapper, but not the engine's underlying weapon definition.
 class CWeaponDef final {
 public:
 	using Id = int;
@@ -21,6 +23,8 @@ public:
 	CWeaponDef(springai::WeaponDef* def, springai::Resource* resM, springai::Resource* resE);
 	~CWeaponDef();
 
+	// Convert a 1-based Lua weapon slot to a 0-based mount index. The only
+	// caller is currently commented out in CircuitUnit.cpp.
 	static Id WeaponIdFromLua(int luaId);
 
 	springai::WeaponDef* GetDef() const { return def; }

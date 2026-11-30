@@ -24,6 +24,8 @@ class CBDefenceTask;
 class CFGuardTask;
 
 namespace TaskF {
+	// Fight task descriptor. Use Common, Guard or Defend to initialize the
+	// fields required by its type; not every field is used by every task.
 	struct SFightTask {
 		IFighterTask::FightType type;
 		IFighterTask::FightType check;
@@ -70,6 +72,9 @@ namespace TaskF {
 	}
 } // namespace TaskF
 
+// Assigns combat units to fighter tasks, tracks role strengths, and chooses
+// scouting and defensive positions. It delegates structure construction to the
+// builder manager and exposes selection hooks to the military script.
 class CMilitaryManager final: public ITaskModule {
 public:
 	friend class CMilitaryScript;
@@ -127,8 +132,14 @@ public:
 	void AbortDefence(const CBDefenceTask* task, int defPointId);
 	bool HasDefence(int cluster);
 	void ProcessHubDefence(CBDefenceTask* task);
+	// Reserve a reachable, low-threat metal spot for the unit's current task.
+	// Returns the invalid position sentinel if no candidate is selected; the
+	// scout task must release its reservation with ClearScoutPosition.
 	springai::AIFloat3 GetScoutPosition(CCircuitUnit* unit);
 	void ClearScoutPosition(IUnitTask* task);
+	// These overwrite outPositions with candidates, not guaranteed safe paths.
+	// Front positions come from a reachable allied metal cluster; attack and
+	// static positions come from squad leaders and established defence points.
 	void FillFrontPos(CCircuitUnit* unit, F3Vec& outPositions);
 	void FillAttackSafePos(CCircuitUnit* unit, F3Vec& outPositions);
 	void FillStaticSafePos(CCircuitUnit* unit, F3Vec& outPositions);
@@ -144,11 +155,16 @@ public:
 	void AddResponse(CCircuitUnit* unit);
 	void DelResponse(CCircuitUnit* unit);
 	float GetArmyCost() const { return armyCost; }
+	// Score this definition's role as a response to tracked enemy-role costs.
+	// Return the highest positive weight passing the response limits, or zero
+	// if no weight qualifies. Weights can exceed 1.
 	float RoleProbability(const CCircuitDef* cdef) const;
 	bool IsNeedBigGun(const CCircuitDef* cdef) const;
 	springai::AIFloat3 GetBigGunPos(CCircuitDef* bigDef) const;
 	void DiceBigGun();
 	float ClampMobileCostRatio() const;
+	// Periodic defence work stocks weapons, adjusts defend-task power thresholds,
+	// and considers one owned/queued metal cluster for construction each call.
 	void UpdateDefenceTasks();
 	void UpdateDefence();
 	void MakeBaseDefence(const springai::AIFloat3& pos);
@@ -176,6 +192,10 @@ public:
 
 	// TODO: Create CMilitaryManager::CTargetManager and move all FindTarget variations there.
 	//       CMilitaryManager must be responsible for target selection.
+	// Search known enemies near the base that this builder can engage and
+	// reach, subject to threat and allied-defence checks. powerMod scales the
+	// accepted threat; isTest returns on the first eligible visible/radar target
+	// instead of continuing to select one. nullptr means no target was found.
 	CEnemyInfo* FindBCombatTarget(CCircuitUnit* unit, const springai::AIFloat3& pos,
 								  float powerMod, bool isTest);
 
@@ -206,13 +226,13 @@ private:
 	std::map<CCircuitUnit*, int> porcToPoint;  // unit: defPointId
 
 	struct SScoutPoint {
-		int spotNum;  // last used spot number in cluster
-		int scouted;  // times this point was scouted
+		int spotNum;  // Index of the next spot to consider within the cluster.
+		int scouted;  // Selection counter; also seeded and reset for priority.
 		int score;
 		int enemyNum;
 		IUnitTask* task;
 	};
-	std::vector<SScoutPoint> scoutPoints;  // list of clusters, index = custerId
+	std::vector<SScoutPoint> scoutPoints;  // indexed by cluster ID
 	std::map<IUnitTask*, int> scoutTasks;  // task: clusterId
 	bool isEnemyFound;
 

@@ -18,6 +18,10 @@
 #define DEBUG_LOG
 #endif
 
+// Common units: positions use world X/Z for the map plane and Y for height.
+// SQUARE_SIZE is the engine map-square width in world units; GAME_SPEED is
+// simulation frames per game second. Squared distances avoid a square root,
+// but must be compared with squared ranges.
 template<typename T> static inline constexpr T SQUARE(T x) { return x * x; }
 // sqrt(2) ~= 1.4142f
 #define SQRT_2				1.4142f
@@ -35,7 +39,8 @@ template<typename T> static inline constexpr T SQUARE(T x) { return x * x; }
 #define HEIGHT_TILE			SQUARE_SIZE
 #define DIV0_SLACK			1e-6f
 
-// UNIT_COMMAND_BUILD_NO_FACING
+// Build-facing values rotate a building on the X/Z plane. UNIT_NO_FACING
+// passes the engine's unspecified-facing sentinel instead of a direction.
 #define UNIT_NO_FACING		-1
 // z++
 #define UNIT_FACING_SOUTH	0

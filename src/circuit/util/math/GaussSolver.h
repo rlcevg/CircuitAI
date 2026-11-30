@@ -20,7 +20,11 @@ public:
 	CGaussSolver();
 	~CGaussSolver();
 
-	const Vector& Solve(Matrix& A, Vector& B);  // Changes A, B
+	// Solve A*x=B with complete pivoting, modifying A and B in place. Requires
+	// a nonempty square nonsingular matrix of size at most 200, with matching
+	// B length. Singular pivots are not checked.
+	// The returned reference belongs to this solver and is replaced by Solve.
+	const Vector& Solve(Matrix& A, Vector& B);
 	const Vector& GetResult() const;
 
 private:

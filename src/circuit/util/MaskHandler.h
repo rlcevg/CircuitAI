@@ -15,6 +15,9 @@
 
 namespace circuit {
 
+// Assigns names to numeric type IDs and one-bit masks. Callers combine masks
+// with bitwise OR to represent several roles, sides or attributes at once.
+// Registration is lazy: looking up a new nonempty name allocates the next ID.
 class CMaskHandler final {
 public:
 	using Type = int;
@@ -45,25 +48,26 @@ public:
 
 	Mask GetMask(const std::string& name) { return GetTypeMask(name).mask; }
 
+	// This shifts a signed int before conversion to Mask. Large or negative
+	// type values can invoke undefined behavior; the 64-bit Mask return type
+	// alone does not make all 64 shifts safe.
 	static Mask GetMask(Type type) { return (1 << type); }
 
 	std::string GetName(Type type) const;
 
-	/**
-	 * Returns the masks bit-field value.
-	 * @return the masks bit-field value or 0,
-	 *         in case of empty name or too many masks
-	 */
+	// Return the existing type and mask, or allocate the next type for a new
+	// name. Empty names or exhausted slots return type -1 and mask 0.
 	TypeMask GetTypeMask(const std::string& name);
 
 	/**
-	 * Returns the bit-field values of a list of mask names.
+	 * ORs the masks for space-separated names, allocating unknown names.
 	 * @see GetMask(std::string name)
 	 */
 	Mask GetMasks(const std::string& names);
 
 	/**
-	 * Returns a list of names of all masks described by the bit-field.
+	 * Return registered names whose masks match set bits within the width of
+	 * unsigned int. The scan skips higher bits.
 	 * @see GetMask(std::string name)
 	 */
 	std::vector<std::string> GetMaskNames(Mask bits) const;
@@ -71,7 +75,6 @@ public:
 	const MaskName& GetMasks() const { return masks; }
 
 private:
-	// iterated in GetMaskNames; reserved size must be constant
 	MaskName masks;
 
 	Type firstUnused = 0;

@@ -12,6 +12,9 @@
 
 namespace circuit {
 
+// Common identity and engine handle for a real unit. The wrapper object is
+// owned here; destroying it does not destroy the in-game unit. A fake enemy
+// instead uses id -1 and a null engine handle.
 class ICoreUnit {
 public:
 	using Id = int;

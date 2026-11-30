@@ -23,6 +23,9 @@ namespace circuit {
 
 class CCircuitAI;
 
+// Debug-only visualization helper: engine overlay textures and local SDL
+// windows expose internal maps, but do not change AI decisions. Window IDs
+// identify resources owned by this helper until deleted or released.
 class CDebugDrawer final {
 public:
 	CDebugDrawer(CCircuitAI* circuit, const struct SSkirmishAICallback* sAICallback);
@@ -41,6 +44,9 @@ public:
 	void Release();
 	Uint32 AddSDLWindow(int width, int height, const char* label);
 	void DelSDLWindow(Uint32 windowId);
+	// DrawMap reads one normalized float per pixel and applies colorMod;
+	// DrawTex reads three normalized floats (RGB) per pixel. The caller supplies
+	// enough values for the dimensions used when creating the window.
 	void DrawMap(Uint32 windowId, const float* texData, SDL_Color colorMod = {255, 0, 0, 0});
 	void DrawTex(Uint32 windowId, const float* texData);
 

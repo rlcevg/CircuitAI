@@ -42,15 +42,16 @@ void CMoveAction::Update(CCircuitAI* circuit)
 	}
 	lastFrame = circuit->GetLastFrame();
 
+	// ITravelAction advances the path and tells us whether to refresh orders.
 	float stepSpeed;
 	int pathMaxIndex = CalcSpeedStep(circuit, stepSpeed);
 	switch (pathMaxIndex) {
-		case -2:  // arrived
+		case -2:  // finished, send the final order
 			TRY_UNIT(circuit, unit,
 				unit->CmdMoveTo(pPath->posPath.back(), UNIT_COMMAND_OPTION_RIGHT_MOUSE_KEY, lastFrame + FRAMES_PER_SEC * 60);
 			)
 			return;
-		case -1: return;  // continue with current waypoints
+		case -1: return;  // leave the command queue as it is
 		default: break;  // update waypoints
 	}
 	int step = pathIterator;
@@ -59,6 +60,8 @@ void CMoveAction::Update(CCircuitAI* circuit)
 		constexpr short options = UNIT_COMMAND_OPTION_RIGHT_MOUSE_KEY | UNIT_COMMAND_OPTION_SHIFT_KEY;
 		const AIFloat3& startPos = unit->GetPos(lastFrame);
 		AIFloat3 nextPos;
+		// Try to advance as far as possible within jump range. CmdJumpTo is
+		// currently disabled; the regular movement branch issues move orders.
 		if (unit->IsAllowedToJump() && unit->IsJumpReady()) {
 			const float range = unit->GetCircuitDef()->GetJumpRange();
 			const float sqRange = SQUARE(range);

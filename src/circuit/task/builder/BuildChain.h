@@ -18,6 +18,9 @@ namespace circuit {
 
 #define DIRECTION(x)	SBuildInfo::Direction::x
 
+// One configured follow-up building. ExecuteChain evaluates condition/value,
+// rotates offset according to the parent building's facing when direction is
+// not NONE, and enqueues eligible entries in the order stored by their group.
 struct SBuildInfo {
 	enum class Direction: char {LEFT = 0, RIGHT, FRONT, BACK, NONE};
 	enum class Condition: char {AIR = 0, ENERGY, WIND, M_INC_GR, M_INC_LS, SENSOR, CHANCE, ALWAYS};
@@ -38,7 +41,7 @@ struct SBuildInfo {
 	Direction direction;
 	Condition condition;
 	IBuilderTask::Priority priority;
-	float value;
+	float value;  // Threshold/radius/chance or boolean-like value, per condition.
 };
 
 struct SBuildChain {
@@ -47,6 +50,8 @@ struct SBuildChain {
 	bool isPylon;
 	bool isPorc;
 	bool isTerra;
+	// Each inner list yields a sequence of eligible build tasks. The first
+	// task is active; completion activates the next task in that list.
 	std::vector<std::vector<SBuildInfo>> hub;
 };
 

@@ -12,6 +12,9 @@
 
 namespace circuit {
 
+// Hold assignees without selecting new work until the frame-based timeout.
+// With stop=true, Start removes queued commands; false leaves them in place.
+// This is distinct from sending the engine's toggle-style WAIT command.
 class IWaitTask: public IUnitTask {
 public:
 	IWaitTask(ITaskModule* mgr, bool stop, int timeout);

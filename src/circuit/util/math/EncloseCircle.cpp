@@ -25,11 +25,6 @@ CEncloseCircle::~CEncloseCircle()
 {
 }
 
-/*
- * Returns the smallest circle that encloses all the given points. Runs in expected O(n) time, randomized.
- * Note: If 0 points are given, null is returned. If 1 point is given, a circle of radius 0 is returned.
- */
-// Initially: No boundary points known
 void CEncloseCircle::MakeCircle(const std::vector<AIFloat3>& points)
 {
 	assert(!points.empty());
@@ -46,13 +41,12 @@ void CEncloseCircle::MakeCircle(const std::vector<AIFloat3>& points)
 		for (auto& pos : points) {
 			shuffled.push_back(SPoint(pos.x, pos.z));
 		}
-		// Randomize order
-		// TODO: Read why shuffle??
+		// Random insertion order gives the algorithm expected linear time.
 		std::random_device rd;
 		std::mt19937 g(rd());
 		std::shuffle(shuffled.begin(), shuffled.end(), g);
 
-		// Progressively add points to circle or recompute circle
+		// If a point falls outside the circle, rebuild with it on the boundary.
 		decltype(shuffled)::iterator it = shuffled.begin();
 		circle = MakeCircleOnePoint(shuffled.begin(), ++it, shuffled[0]);
 		while (it != shuffled.end()) {

@@ -15,6 +15,10 @@
 
 namespace circuit {
 
+// Intrusive reference counting for objects shared with AngelScript. New
+// objects start with one reference; every additional retained handle needs
+// AddRef, and each owner must Release. The last Release deletes the object.
+// Atomic counting does not make the object's other fields thread-safe.
 template<class T>
 class IRefCounter {
 public:

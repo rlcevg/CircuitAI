@@ -92,6 +92,9 @@ void CBGeoTask::SetBuildPos(const AIFloat3& pos)
 
 bool CBGeoTask::Load(std::istream& is)
 {
+	// Restore the saved geothermal spot after common task state. The current
+	// validation below rejects when IsSpotValid returns true; otherwise it
+	// marks the stored spot closed. This differs from the metal-task check.
 	IBuilderTask::Load(is);
 	SERIALIZE(is, read)
 

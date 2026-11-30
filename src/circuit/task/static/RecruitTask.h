@@ -14,6 +14,10 @@ namespace circuit {
 
 class CCircuitDef;
 
+// A factory production order for one unit definition. BUILDPOWER denotes a
+// builder, FIREPOWER a combat production request; both use the same order
+// mechanism. Multiple factories may be eligible, but only within radius of
+// position and only if they can build the requested definition.
 class CRecruitTask final: public IBuilderTask {
 public:
 	enum class RecruitType: char {BUILDPOWER = 0, FIREPOWER};

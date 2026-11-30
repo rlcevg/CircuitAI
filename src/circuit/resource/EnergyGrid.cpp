@@ -240,6 +240,9 @@ void CEnergyGrid::Update()
 		}
 	}
 
+	// Refresh extractor ownership and check pylon connections within and between
+	// clusters. Rebuild the spanning plan only when the set of complete clusters
+	// changes or a rebuild is forced.
 	circuit->GetMetalManager()->MarkAllyMexes(tmpMexes);
 	MarkClusters();
 	MarkAllyPylons(tmpPylons);
@@ -261,6 +264,9 @@ IGridLink* CEnergyGrid::GetLinkToBuild(CCircuitDef*& outDef, AIFloat3& outPos)
 		return nullptr;
 	}
 
+	// Walk the selected spanning graph outward from the base. The search can
+	// stop on an incomplete cluster node or an incomplete inter-cluster link;
+	// the corresponding helper chooses a unit definition and build position.
 	DetectNode goalNode(*spanningGraph, nodes, links, circuit);
 	DetectLink goalLink(links);
 	spanningBfs->init();
@@ -286,6 +292,10 @@ float CEnergyGrid::GetPylonRange(CCircuitDef::Id defId)
 
 CEnergyNode* CEnergyGrid::FindNodeDef(CCircuitDef*& outDef, AIFloat3& outPos, CEnergyNode* node)
 {
+	// Find a building that can join disconnected parts of a single cluster.
+	// First consider the configured central pylon; otherwise inspect candidate
+	// definitions by connection range and try to place one toward the gap.
+	// Returning node identifies the work even when outPos remains invalid.
 	outDef = nullptr;
 	outPos = -RgtVector;
 	CEconomyManager* economyMgr = circuit->GetEconomyManager();
@@ -306,6 +316,9 @@ CEnergyNode* CEnergyGrid::FindNodeDef(CCircuitDef*& outDef, AIFloat3& outPos, CE
 	const CEnergyNode::SPylon& pylon0 = node->GetSourceHead();
 	const CEnergyNode::SPylon& pylon1 = node->GetTargetHead();
 
+	// Work on a copy so rejected definitions can be removed without changing
+	// the shared catalog. Availability and income checks can reject a type
+	// before a terrain/buildability search is attempted.
 	decltype(rangePylons) candDefs = rangePylons;
 	while (!candDefs.empty()) {
 		CCircuitDef::Id defId = -1;
@@ -352,6 +365,9 @@ CEnergyNode* CEnergyGrid::FindNodeDef(CCircuitDef*& outDef, AIFloat3& outPos, CE
 
 CEnergyLink* CEnergyGrid::FindLinkDef(CCircuitDef*& outDef, AIFloat3& outPos, CEnergyLink* link)
 {
+	// Bridge the two currently disconnected frontiers of an inter-cluster
+	// link. Pick a pylon range, aim between the frontiers (or advance from the
+	// source if the gap is large), then validate the candidate build location.
 	outDef = nullptr;
 	outPos = -RgtVector;
 	CTerrainManager* terrainMgr = circuit->GetTerrainManager();
@@ -415,6 +431,9 @@ CEnergyLink* CEnergyGrid::FindLinkDef(CCircuitDef*& outDef, AIFloat3& outPos, CE
 
 void CEnergyGrid::MarkAllyPylons(const std::vector<CAllyUnit*>& pylons)
 {
+	// Compare the new ID-sorted snapshot with the previous one. Only new and
+	// removed pylons need to change the graph; unchanged entries retain their
+	// previously associated cluster nodes.
 	decltype(markedPylons) prevUnits = std::move(markedPylons);
 	markedPylons.clear();
 	auto first1  = pylons.begin();
@@ -465,7 +484,9 @@ void CEnergyGrid::AddPylon(const ICoreUnit::Id unitId, const CCircuitDef::Id def
 	CMetalManager* metalMgr = circuit->GetMetalManager();
 	const CMetalData::ClusterGraph& clusterGraph = metalMgr->GetClusterGraph();
 
-	// Find edges to which building belongs to
+	// A pylon can help several inter-cluster links. Use a broad circle around
+	// each link to register possible participants, then let each link's overlap
+	// graph decide actual connectivity.
 	const float range = pylonRanges[defId];
 	CMetalData::ClusterGraph::EdgeIt edgeIt(clusterGraph);
 	for (; edgeIt != lemon::INVALID; ++edgeIt) {
@@ -481,6 +502,8 @@ void CEnergyGrid::AddPylon(const ICoreUnit::Id unitId, const CCircuitDef::Id def
 		}
 	}
 
+	// Add the pylon to each cluster containing a spot inside its range. If no
+	// spot is covered, associate it with the nearest cluster as a fallback.
 	CMetalData::IndicesDists indices;
 	metalMgr->FindSpotsInRadius(pos, range, indices);
 	if (indices.empty()) {
@@ -602,7 +625,10 @@ void CEnergyGrid::RebuildTree()
 		}
 	}
 
-	// Build Kruskal's minimum spanning tree
+	// Kruskal chooses a low-total-cost spanning forest over the currently owned
+	// cluster graph; disconnected components remain separate. For edges in the
+	// previous tree, existing/in-progress links were discounted above and
+	// invalid links made expensive.
 	spanningTree.clear();
 	lemon::kruskal(*ownedClusters, *edgeCosts, std::inserter(spanningTree, spanningTree.end()));
 }

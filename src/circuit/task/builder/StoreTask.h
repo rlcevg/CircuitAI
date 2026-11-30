@@ -12,6 +12,7 @@
 
 namespace circuit {
 
+// Constructs a resource storage building using the shared builder-task flow.
 class CBStoreTask final: public IBuilderTask {
 public:
 	CBStoreTask(ITaskModule* mgr, Priority priority,

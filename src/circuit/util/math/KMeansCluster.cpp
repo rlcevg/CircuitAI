@@ -22,7 +22,7 @@ CKMeansCluster::~CKMeansCluster()
 }
 
 /*
- * 2d only, ignores y component.
+ * Assignment distance is 2D (X/Z); averaging retains the Y component.
  * @see KAIK/AttackHandler::KMeansIteration for general reference
  */
 void CKMeansCluster::Iteration(const std::vector<AIFloat3>& positions, int newK)
@@ -64,9 +64,7 @@ void CKMeansCluster::Iteration(const std::vector<AIFloat3>& positions, int newK)
 		numUnitsAssignedToMean[closestIndex]++;
 	}
 
-	// change the means according to which positions are assigned to them
-	// use meanAverage for indexes with 0 pos'es assigned
-	// make a new means list
+	// Replace each center with the mean of the positions assigned to it.
 //	std::vector<AIFloat3> newMeans(newK, ZeroVector);
 	std::vector<AIFloat3>& newMeans = means;
 	std::fill(newMeans.begin(), newMeans.end(), ZeroVector);
@@ -79,14 +77,13 @@ void CKMeansCluster::Iteration(const std::vector<AIFloat3>& positions, int newK)
 		newMeans[meanIndex] += positions[i] / num;
 	}
 
-	// do a check and see if there are any empty means and set the height
+	// Replace zero means, including a nonempty cluster whose average is zero.
 	for (int i = 0; i < newK; i++) {
-		// if a newmean is unchanged, set it to the new means pos instead of (0, 0, 0)
 		if (newMeans[i] == ZeroVector) {
 			newMeans[i] = newMeansPosition;
 		}
 		else {
-			// get the proper elevation for the y-coord
+			// Elevation adjustment is disabled; retain the averaged Y coordinate.
 //			newMeans[i].y = ai->cb->GetElevation(newMeans[i].x, newMeans[i].z) + K_MEANS_ELEVATION;
 		}
 	}

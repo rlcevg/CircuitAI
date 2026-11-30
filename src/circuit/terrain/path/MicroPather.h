@@ -98,6 +98,9 @@ namespace NSMicroPather {
 	using CostFunc = std::function<float (int index)>;  // without +2 edges
 	using HitFunc = std::function<bool (int2 start, int2 end)>;  // without +2 edges
 
+	// One padded movement-grid cell's reusable search state. A node belongs to
+	// the current search only if its frame equals the pather's solve generation;
+	// Reuse resets the fields needed when a later search first visits it.
 	class PathNode {
 		// trashy trick to get rid of compiler warning because this class has a private constructor and destructor
 		// (it can never be "new" or created on the stack, only by special allocators)
@@ -134,10 +137,10 @@ namespace NSMicroPather {
 				inClosed = 0;
 			}
 
-			int myIndex;
-			int x2, y2, index2;
-			float costFromStart;	// exact
-			float totalCost;		// could be a function, but save some math.
+			int myIndex;  // Slot in the open min-heap while inOpen is set.
+			int x2, y2, index2;  // Padded X/Y. index2 is valid only for interior cells.
+			float costFromStart;	// accumulated cost; cost-map search uses a separate travel cost
+			float totalCost;		// queue priority (typically known cost plus heuristic)
 			PathNode* parent;		// the parent is used to reconstruct the path
 
 			// Binary tree, where the 'state' is what is being compared.
@@ -150,10 +153,12 @@ namespace NSMicroPather {
 			PathNode* next, *prev;
 			#endif
 
+			// Open = queued for expansion; closed = already expanded. A lower
+			// cost can reopen a cell. isEndNode is managed by the calling search.
 			unsigned inOpen:1;
 			unsigned inClosed:1;
 			unsigned isEndNode:1;	// this must be cleared by the call that sets it
-			unsigned frame:16;		// this might be set to more that 16
+			unsigned frame:16;		// solve generation; Reset runs before it exceeds 16 bits
 
 			#ifdef USE_LIST
 			void Unlink() {
@@ -185,7 +190,10 @@ namespace NSMicroPather {
 	};
 
 
-	// create a MicroPather object to solve for a best path
+	// Search workspace for the coarse path grid. Each worker owns one instance:
+	// searches reuse node storage and must not run concurrently on that instance.
+	// Costs combine movement and threat estimates; a returned route is a plan,
+	// not a guarantee that the engine can move a unit through changing terrain.
 	class CMicroPather {
 		friend class NSMicroPather::PathNode;
 
@@ -197,9 +205,9 @@ namespace NSMicroPather {
 			};
 
 			/*
-			 * Construct the pather, passing a pointer to the object that implements the Graph callbacks.
+			 * Construct a pather for the given pathfinder and grid dimensions.
 			 *
-			 * @param graph		The "map" that implements the Graph callbacks.
+			 * @param pf		Pathfinder used for coordinate conversion.
 			 * @param sizeX		Width of the map.
 			 * @param sizeY		Height of the map.
 			 */
@@ -220,10 +228,8 @@ namespace NSMicroPather {
 			// Should not be called unless there is danger for frame overflow (16bit atm)
 			void Reset();
 
-			/**
-			  * Return the "checksum" of the last path returned by Solve(). Useful for debugging,
-			  * and a quick way to see if 2 paths are the same.
-			  */
+			// Legacy accessor: checksum is initialized to zero and is not updated
+			// by the active search methods, so it cannot compare their paths.
 			unsigned Checksum() const { return checksum; }
 
 			const float* canMoveArray;
@@ -241,13 +247,25 @@ namespace NSMicroPather {
 			std::vector<void*> endNodes;  // helper vector
 			std::vector<void*> nodeTargets;  // helper vector
 
+			// Install borrowed arrays and cost functions for the next search.
+			// Movement indices include the blocked border; threat and terrain
+			// cost indices refer to the unbordered path grid.
 			void SetMapData(const float* canMoveArray, const float* threatArray,
 					const CostFunc& moveFun, const CostFunc& threatFun, const terrain::SAreaData* areaData);
+			// Nodes are encoded movement-grid indices (not dereferenceable
+			// pointers). endNodes are acceptable stopping cells; targets guide
+			// the heuristic. On success path receives unbordered grid indices
+			// and cost receives the accumulated search cost.
 			int FindBestPathToAnyGivenPoint(void* startNode, VoidVec& endNodes, VoidVec& targets, float maxThreat,
 					IndexVec* path, float* cost);
+			// Find a cell within radius grid cells of endNode. The hitTest callback
+			// accepts a cell by returning true for (candidate, target) coordinates
+			// in the unbordered path grid.
 			int FindBestPathToPointOnRadius(void* startNode, void* endNode, int radius,
 					float minThreat, float maxThreat, HitFunc hitTest,
 					IndexVec* path, float* cost);
+			// Find a route toward one of endNodes, accounting for howWide cells
+			// of clearance. MakeCostMap instead fills costs for reachable cells.
 			int FindWidePathToBus(void* startNode, VoidVec& endNodes, const int howWide,
 					IndexVec* path, float* cost);
 			void MakeCostMap(void* startNode, float maxThreat, std::vector<float>& costMap);
@@ -287,7 +305,7 @@ namespace NSMicroPather {
 			unsigned availMem;				// # PathNodes available in the current block
 			unsigned pathNodeCount;			// the # of PathNodes in use
 			unsigned frame;					// incremented with every solve, used to determine if cached data needs to be refreshed
-			unsigned checksum;				// the checksum of the last successful "Solve".
+			unsigned checksum;				// legacy value, not updated by active searches
 	};
 }
 

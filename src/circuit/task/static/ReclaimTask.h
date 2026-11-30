@@ -12,6 +12,8 @@
 
 namespace circuit {
 
+// Static-assistant reclaim that can switch to repairing a nearby damaged unit;
+// it aborts when metal storage is full.
 class CSReclaimTask final: public IReclaimTask {
 public:
 	CSReclaimTask(ITaskModule* mgr, Priority priority,

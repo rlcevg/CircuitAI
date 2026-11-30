@@ -12,6 +12,8 @@
 
 namespace circuit {
 
+// A configured construction task with no specialized overrides: eligibility,
+// site selection, travel, execution and cleanup come from IBuilderTask.
 class CBGenericTask final: public IBuilderTask {
 public:
 	CBGenericTask(ITaskModule* mgr, BuildType buildType, Priority priority,

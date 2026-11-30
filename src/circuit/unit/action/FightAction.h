@@ -12,6 +12,8 @@
 
 namespace circuit {
 
+// Follow the current path using fight orders so the unit can engage while
+// traveling. ITravelAction supplies the shared waypoint logic.
 class CFightAction final: public ITravelAction {
 public:
 	CFightAction(CCircuitUnit* owner, int squareSize, float speed = NO_SPEED_LIMIT);

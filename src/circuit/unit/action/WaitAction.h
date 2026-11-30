@@ -13,6 +13,7 @@
 namespace circuit {
 
 // FIXME: Unused
+// Placeholder action: its update and start/end hooks perform no work.
 class CWaitAction final: public IUnitAction {
 public:
 	CWaitAction(CCircuitUnit* owner);

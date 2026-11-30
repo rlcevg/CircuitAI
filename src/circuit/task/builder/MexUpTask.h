@@ -12,6 +12,9 @@
 
 namespace circuit {
 
+// Replace a weaker metal extractor at spotId. The task first tries to build
+// the new extractor; if the old one blocks the site, it reserves and reclaims
+// that unit before retrying. Finish/cancel clears the upgrade reservation.
 class CBMexUpTask final: public IBuilderTask {
 public:
 	CBMexUpTask(ITaskModule* mgr, Priority priority,

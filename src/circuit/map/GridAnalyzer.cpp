@@ -177,9 +177,9 @@ void IGrid::CreateChokePoints(const CGridAnalyzer& ta)
 			assert(std::is_sorted(altitudes.rbegin(), altitudes.rend()));
 		}
 #endif
-		// 3.1) Use that information to efficiently cluster RawFrontierAB in one or several chokepoints.
-		//    Each cluster will be populated starting with the center of a chokepoint (max altitude)
-		//    and finishing with the ends (min altitude).
+		// 3.1) Visit frontier tiles in descending altitude order. Attach each
+		// tile to the nearer end of the first chain with an adjacent endpoint.
+		// If neither end of any chain is adjacent, start a new chain.
 		const int clusterMinDist = 1;  // (int)sqrt(ta.GetConfig().lakeMaxTiles);
 		std::vector<std::deque<TilePosition>> clusters;
 		for (auto w : rawFrontierAB) {
@@ -227,6 +227,10 @@ void IGrid::CreateChokePoints(const CGridAnalyzer& ta)
 
 void IGrid::SetAreaIdInSectors(const CGridAnalyzer& ta)
 {
+	// Fold the finer analysis tiles into each terrain sector. Ignore tile ID 0;
+	// preserve a single nonzero ID, or use -1 if the sector spans multiple IDs.
+	// A sector's clearance is the minimum among its tiles, so a narrow part is
+	// not hidden by a wider neighbor.
 	const int convertStoSM = ta.GetConfig().tileSize.x / sectorXSize;
 
 	auto setAreaIdInSector = [&](const SectorPosition p) {
@@ -290,6 +294,9 @@ void IGrid::CollectInformation()
 
 void IGrid::UpdateGroupIds()
 {
+	// Traverse the graph of neighboring areas built from choke points. Areas in
+	// the same connected component receive the same group ID; this graph does
+	// not represent temporary unit or building obstructions.
 	CArea::Id nextGroupId = 1;
 
 	CArea::UnmarkAll();
@@ -452,6 +459,8 @@ gDebugLua = circuit->GetLua();
 #endif
 	tiles.resize(config.tileSize.x * config.tileSize.y);
 
+	// The order matters: each stage uses the classification made by the
+	// previous one. Chokes are found only after area boundaries are known.
 	LoadData();
 	DecideSeasOrLakes();
 	ComputeAltitude();
@@ -517,6 +526,11 @@ void CGridAnalyzer::LoadData()
 
 void CGridAnalyzer::DecideSeasOrLakes()
 {
+	// Flood-fill each group of unwalkable tiles using four neighbors. It becomes
+	// a lake if its tile count and both coordinate spans fit the configured
+	// limits and it stays at least two tiles from the edge. The rest are sea.
+	// A span is the maximum coordinate minus the minimum, so one tile spans zero.
+	// Lake and sea label obstacles here, including areas without water.
 	for (int y = 0; y < config.tileSize.y; ++y) {
 		for (int x = 0; x < config.tileSize.x; ++x) {
 			TilePosition origin = TilePosition(x, y);
@@ -564,7 +578,12 @@ void CGridAnalyzer::DecideSeasOrLakes()
 
 void CGridAnalyzer::ComputeAltitude()
 {
-	// 1) Fill in and sort DeltasByAscendingAltitude
+	// Estimate clearance by assigning distances outward from sea-side tiles
+	// and the map edge. This distance is later used to identify wide areas and
+	// narrow boundaries; it is unrelated to the engine's height map.
+	// Build offsets for one octant of a square (0 <= dy <= dx <= range), then
+	// sort them by distance. The later loop reflects them into the other octants.
+	// Scaling gives integer clearance values.
 	const int range = std::max(config.tileSize.x, config.tileSize.y) / 2 + 3;
 
 	std::vector<std::pair<TilePosition, CArea::Altitude>> deltasByAscendingAltitude;
@@ -600,7 +619,9 @@ void CGridAnalyzer::ComputeAltitude()
 		}
 	}
 
-	// 3) Dijkstra's algorithm
+	// Visit offsets nearest-first for each boundary origin. The first origin to
+	// reach an unassigned tile supplies its clearance; discard origins that have
+	// stopped assigning nearby tiles according to the optimization below.
 	for (const auto& delta_altitude : deltasByAscendingAltitude) {  // floodFill
 		const TilePosition d = delta_altitude.first;
 		const CArea::Altitude altitude = delta_altitude.second;
@@ -761,6 +782,10 @@ std::vector<CTempAreaInfo> CGridAnalyzer::ComputeTempAreas(const std::vector<std
 			if (tempAreaList[smaller].Size() > tempAreaList[bigger].Size()) std::swap(smaller, bigger);
 
 			// Condition for the neighboring areas to merge:
+			// A small or narrow region is absorbed. A boundary whose clearance
+			// is at least 90% of either region's peak also causes a merge: it
+			// does not form a strong enough constriction between those regions.
+			// Otherwise retain both regions and record this tile as frontier.
 			if ((tempAreaList[smaller].Size() < config.areasMergeSize)
 				|| (tempAreaList[smaller].HighestAltitude() < config.areasMergeAltitude)
 				|| (cur->GetAltitude() / (float)tempAreaList[bigger].HighestAltitude() >= 0.90f)
@@ -831,6 +856,9 @@ void CGridAnalyzer::ReplaceAreaIds(TilePosition p, CArea::Id newAreaId)
 // Initializes m_Grid with the valid and big enough areas in TempAreaList.
 void CGridAnalyzer::CreateAreas(const std::vector<CTempAreaInfo>& tempAreaList)
 {
+	// Retained areas receive contiguous positive IDs starting at 1. Tiny areas
+	// are relabeled with distinct IDs below -1 and omitted from the area list;
+	// -1 is reserved for a sector that combines different tile-area IDs.
 	std::vector<std::pair<TilePosition, int>> areasList;
 
 	CArea::Id newAreaId = 1;

@@ -25,6 +25,7 @@ class CCircuitAI;
 class CAllyTeam;
 class CMap;
 
+// Parsed setup options, ally teams and start regions shared by the AI.
 class CSetupData final {
 public:
 	using ModOptions = std::unordered_map<std::string, std::string>;
@@ -33,12 +34,19 @@ public:
 
 	CSetupData();
 	~CSetupData();
+	// Parse the engine's setup-script text for mod options, team assignments,
+	// and starting regions. Region coordinates are converted to world units.
+	// The resulting ally teams and regions are owned by this object.
 	void ParseSetupScript(CCircuitAI* circuit, const char* setupScript);
 
 	bool IsInitialized() const { return isInitialized; }
+	// The automatic start-position capability check always returns false.
+	// The parsed start-position type is still stored.
 	bool CanChooseStartPos() const { return false/*startPosType == CGameSetup::StartPos_ChooseInGame*/; }
 
+	// Returned objects are borrowed. allyTeamId must be a valid vector index.
 	CAllyTeam* GetAllyTeam(int allyTeamId) { return allyTeams[allyTeamId]; }
+	// A missing boxId inserts an empty map entry and returns nullptr.
 	const geom::CRegion* GetStartBox(int boxId) { return boxes[boxId]; }
 
 	const ModOptions& GetModOptions() const { return modoptions; }

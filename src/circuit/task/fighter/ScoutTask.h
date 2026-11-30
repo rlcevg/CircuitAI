@@ -12,6 +12,9 @@
 
 namespace circuit {
 
+// Controls one scout. It can attack an eligible nearby target, path toward
+// other candidate enemy positions, or fall back to a scout position chosen by
+// the military manager. Stopping releases the scout-position reservation.
 class CScoutTask final: public IFighterTask {
 public:
 	CScoutTask(ITaskModule* mgr, float powerMod);

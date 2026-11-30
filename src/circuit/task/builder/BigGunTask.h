@@ -12,6 +12,9 @@
 
 namespace circuit {
 
+// Builds a superweapon. Before placing a new one, the shared builder logic can
+// instead assist a reachable allied superweapon under construction. Completion
+// asks the military manager to choose the next superweapon definition.
 class CBBigGunTask final: public IBuilderTask {
 public:
 	CBBigGunTask(ITaskModule* mgr, Priority priority,

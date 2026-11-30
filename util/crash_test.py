@@ -7,6 +7,8 @@ import shutil
 
 
 def main():
+	# Run the same headless script 100 times; preserve infologs only for runs
+	# with a nonzero exit status. Existing numbered infologs can be overwritten.
 	for i in range(100):
 		print ("---------- TEST RUN {:02d} ----------".format(i))
 		process = Popen(["./spring-headless", "head.script"], stdout=PIPE)

@@ -58,7 +58,8 @@ void CSetupData::ParseSetupScript(CCircuitAI* circuit, const char* setupScript)
 //			modoptions[section[1]] = section[2];
 //			start = section[0].second;
 //		}
-		while (start != end) {  // probably never true
+		// Parse each key with a short regex and scan its value up to the semicolon.
+		while (start != end) {
 			std::smatch section;
 			std::regex patternOption("(\\w+)=", std::regex::ECMAScript | std::regex::icase);
 			if (!std::regex_search(start, end, section, patternOption)) {
@@ -125,7 +126,7 @@ void CSetupData::ParseSetupScript(CCircuitAI* circuit, const char* setupScript)
 
 		start = bodyEnd;
 	}
-	// Make team remapper
+	// The engine remaps team IDs in ascending original-ID order.
 	int i = 0;
 	for (auto& kv : teamIdsRemap) {
 		kv.second = i++;
@@ -164,7 +165,7 @@ CSetupData::BoxMap CSetupData::ReadStartBoxes(const std::string& script, CMap* m
 
 	int boxCount = game->GetRulesParamFloat("startbox_max_n", -1);
 	if (boxCount > 0) {
-		// zk startbox (polygons)
+		// Game rules provide Zero-K-style polygon start regions in world coordinates.
 		for (int boxId = 0; boxId < boxCount; ++boxId) {
 			std::string sBoxId = utils::int_to_string(boxId);
 			int numPolygons = game->GetRulesParamFloat((std::string("startbox_n_") + sBoxId).c_str(), -1);
@@ -188,7 +189,8 @@ CSetupData::BoxMap CSetupData::ReadStartBoxes(const std::string& script, CMap* m
 
 	} else {
 
-		// engine startbox
+		// The setup rectangle edges are fractions of the map dimensions.
+		// Compute the world-space dimensions here and multiply the edges below.
 		float width = map->GetWidth() * SQUARE_SIZE;
 		float height = map->GetHeight() * SQUARE_SIZE;
 		std::string::const_iterator start = script.begin();

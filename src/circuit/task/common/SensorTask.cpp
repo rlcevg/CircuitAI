@@ -49,6 +49,7 @@ void ISensorTask::Update()
 	}
 
 	CCircuitAI* circuit = manager->GetCircuit();
+	// Cancel an unstarted sensor project if a friendly sensor is already nearby.
 	bool isBuilt = false;
 	COOAICallback* clb = circuit->GetCallback();
 	auto& friendlies = clb->GetFriendlyUnitIdsIn(GetPosition(), 500.f);

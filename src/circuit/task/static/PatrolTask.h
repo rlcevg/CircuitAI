@@ -12,6 +12,7 @@
 
 namespace circuit {
 
+// Static-assistant patrol; installs the special-weapon action when available.
 class CSPatrolTask final: public IPatrolTask {
 public:
 	CSPatrolTask(ITaskModule* mgr, Priority priority,

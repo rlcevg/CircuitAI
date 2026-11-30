@@ -82,6 +82,10 @@ void CBFactoryTask::Activate()
 
 void CBFactoryTask::FindBuildSite(CCircuitUnit* builder, const AIFloat3& pos, float searchRadius)
 {
+	// pos is the search center and searchRadius is in world units. An already
+	// specified facing and engine-buildable pos take the early path. Otherwise
+	// try four facings, requiring a safely reachable site, optional product
+	// terrain compatibility, and a second buildability check in front.
 	CCircuitAI* circuit = manager->GetCircuit();
 	CMap* map = circuit->GetMap();
 	if ((facing != UNIT_NO_FACING) && map->IsPossibleToBuildAt(buildDef->GetDef(), pos, facing)) {
@@ -111,7 +115,8 @@ void CBFactoryTask::FindBuildSite(CCircuitUnit* builder, const AIFloat3& pos, fl
 			return false;
 		}
 
-		// decides if a factory should face the opposite direction due to bad terrain
+		// Check a second footprint in front of the proposed factory. If it
+		// fails, the caller tries other facings.
 		AIFloat3 posOffset = bp;
 		switch (facing) {
 			default:
@@ -156,6 +161,8 @@ void CBFactoryTask::FindBuildSite(CCircuitUnit* builder, const AIFloat3& pos, fl
 
 bool CBFactoryTask::Load(std::istream& is)
 {
+	// Restore the representative unit definition by ID, re-register the
+	// factory choice, and activate its switch/timing bookkeeping.
 	CCircuitDef::Id reprDefId;
 
 	IBuilderTask::Load(is);

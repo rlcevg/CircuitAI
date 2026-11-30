@@ -20,6 +20,10 @@ class CCircuitUnit;
 class CEnemyInfo;
 class IScript;
 
+// Common interface for the AI's managers (economy, builders, factories and
+// military). CCircuitAI forwards unit events to these managers; each manager
+// decides which definitions and events matter to it. The module owns its
+// script adapter, which forwards optional manager callbacks to AngelScript.
 class IModule {
 public:
 	enum class UseAs: char {
@@ -38,6 +42,8 @@ public:
 
 	bool InitScript();
 
+	// Event arguments are borrowed wrappers. builder and attacker may be null
+	// when their identity is unavailable; team IDs are engine team IDs.
 	virtual int UnitCreated(CCircuitUnit* unit, CCircuitUnit* builder);
 	virtual int UnitFinished(CCircuitUnit* unit);
 	virtual int UnitIdle(CCircuitUnit* unit);
@@ -46,7 +52,8 @@ public:
 	virtual int UnitGiven(CCircuitUnit* unit, int oldTeamId, int newTeamId);
 	virtual int UnitCaptured(CCircuitUnit* unit, int oldTeamId, int newTeamId);
 
-	// script hooks
+	// Notify the manager script that a unit acquired/lost a particular role.
+	// A unit can be reported for more than one UseAs role.
 	void UnitAdded(CCircuitUnit* unit, UseAs usage);
 	void UnitRemoved(CCircuitUnit* unit, UseAs usage);
 

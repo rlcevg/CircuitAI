@@ -63,6 +63,8 @@ void CDefenceData::Init(CCircuitAI* circuit)
 	metalManager = circuit->GetMetalManager();
 	const CMetalData::Metals& spots = metalManager->GetSpots();
 	const CMetalData::Clusters& clusters = metalManager->GetClusters();
+	// Keep choke points first, then append defence points derived from each
+	// metal cluster. Cluster indices point into the latter part of defPoints.
 	clusterInfos.resize(clusters.size());
 
 	CTerrainManager* terrainMgr = circuit->GetTerrainManager();
@@ -125,6 +127,8 @@ CDefenceData::SDefPoint* CDefenceData::GetDefPoint(const AIFloat3& pos, float de
 //	}
 //	return nullptr;
 
+	// Scan the nearest metal cluster's points directly. The first point's
+	// distance stays the comparison threshold throughout the loop.
 	int index = metalManager->FindNearestCluster(pos);
 	if (index < 0) {
 		return nullptr;

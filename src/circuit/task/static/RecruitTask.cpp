@@ -81,6 +81,8 @@ void CRecruitTask::Update()
 		return;
 	}
 
+	// Energy shortage pauses production above; metal pressure instead lowers
+	// the assignees' priority until income recovers relative to pull.
 	bool hasMetal = economyMgr->GetAvgMetalIncome() * 2.0f > economyMgr->GetMetalPull();
 	if (State::DISENGAGE == state) {
 		if (hasMetal) {
@@ -130,7 +132,8 @@ void CRecruitTask::Cancel()
 	CCircuitAI* circuit = manager->GetCircuit();
 	CUnitAPI* unitAPI = circuit->GetUnitAPI();
 	for (CCircuitUnit* unit : units) {
-		// Clear build-queue
+		// Collect build command IDs. ALT removes by command ID rather than tag;
+		// CONTROL selects a factory's build queue rather than its unit orders.
 		int cmdSize = unitAPI->GetCMDQueueSize(unit->GetId());
 		std::vector<float> params;
 		params.reserve(cmdSize);

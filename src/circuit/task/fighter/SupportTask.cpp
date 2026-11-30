@@ -131,6 +131,11 @@ void CSupportTask::Update()
 
 void CSupportTask::ApplyPath(const CQueryPathMulti* query)
 {
+	// Look up the current squads again because they can change during the query.
+	// If the endpoint is less than 1000 world units from the support unit's
+	// current position in the horizontal plane, join the squad whose leader is
+	// closest to the endpoint. Otherwise, fight-move toward the endpoint.
+	// Fall back to Start if the path is empty or no squads remain.
 	const std::shared_ptr<CPathInfo>& pPath = query->GetPathInfo();
 	CCircuitUnit* unit = query->GetUnit();
 

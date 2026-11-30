@@ -12,6 +12,10 @@
 
 namespace circuit {
 
+// Order a squad support unit to guard its leader when the current command
+// has an ID other than CMD_GUARD. Any current guard order is kept, even if it
+// targets another unit. Poll less often for melee units and weapons with long
+// reloads, and block later actions in the list.
 class CSupportAction final: public IUnitAction {
 public:
 	CSupportAction(CCircuitUnit* owner);

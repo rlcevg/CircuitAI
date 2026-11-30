@@ -42,6 +42,9 @@ CCircuitDef* CFactoryData::GetFactoryToBuild(CCircuitAI* circuit, AIFloat3 posit
 	const std::vector<SMobileType>& mobileType = areaData->mobileType;
 	const bool isAirValid = circuit->GetEnemyManager()->IsAirValid();
 
+	// With a site, check builder reach and terrain for the factory and its
+	// representative product, if one exists. A missing site uses the economy's
+	// broader availability check.
 	std::function<bool (CCircuitDef*)> predicate;
 	bool isPosValid = geom::is_valid(position);
 //	CTerrainManager::CorrectPosition(position);
@@ -110,6 +113,8 @@ CCircuitDef* CFactoryData::GetFactoryToBuild(CCircuitAI* circuit, AIFloat3 posit
 		return nullptr;
 	}
 
+	// Balance factory types by existing count first; suitability (including a
+	// random offset) breaks ties. This is a ranking, not a build-site search.
 	auto cmp = [this, &percents](const CCircuitDef::Id aId, const CCircuitDef::Id bId) {
 		if (allFactories[aId].count < allFactories[bId].count) {
 			return true;
@@ -130,7 +135,8 @@ CCircuitDef* CFactoryData::GetFactoryToBuild(CCircuitAI* circuit, AIFloat3 posit
 	}
 	const unsigned int noAirNum = factoryMgr->GetNoAirNum();
 
-	// Don't start with air
+	// Prefer an eligible non-air factory on early choices. Keep the ranked
+	// air factory if every eligible candidate is an air factory.
 	if (((choiceNum++ < noAirNum)/* || (isPosValid && terrainMgr->IsWaterSector(position))*/)
 		&& (circuit->GetCircuitDef(availFacs.front())->GetMobileId() < 0))
 	{

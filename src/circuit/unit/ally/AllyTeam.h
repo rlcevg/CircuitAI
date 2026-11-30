@@ -37,6 +37,9 @@ class CDefenceData;
 class CPathFinder;
 class CFactoryData;
 
+// Shared state for the AI instances on one ally team. One instance is the
+// authority: its engine callbacks drive shared maps and enemy observations.
+// Authority can move to another AI when the current one is released.
 class CAllyTeam final {
 public:
 	using Id = int;
@@ -63,16 +66,24 @@ public:
 	const CCircuitAI* GetLeader() const { return circuit; }
 	const geom::CRegion& GetStartBox() const { return *startBox; }
 
+	// First caller constructs shared managers; later callers join them.
+	// decloakRadius is the distance used to initialize the shared threat map.
 	void Init(CCircuitAI* circuit, float decloakRadius);
 	void NonDefaultThreats(std::set<CCircuitDef::RoleT>&& modRoles, CCircuitAI* ai);
 	void InitThreatRanges(CCircuitAI* ai);
 	void Release();
 
+	// Rebuilds friendly unit wrappers even if they were already refreshed this
+	// frame. Any previously returned friendly-unit pointers become invalid.
 	void ForceUpdateFriendlyUnits();
+	// Refreshes at most once per authority frame, replacing the wrapper set.
 	void UpdateFriendlyUnits();
 	CAllyUnit* GetFriendlyUnit(ICoreUnit::Id unitId) const;
 	const AllyUnits& GetFriendlyUnits() const { return friendlyUnits; }
 
+	// Sensor events arrive separately at each AI instance. The authority AI
+	// creates and updates shared contacts; other AIs reuse them. Per-AI
+	// CEnemyInfo objects connect those contacts to that AI's fighter tasks.
 	const std::set<CEnemyUnit*>& GetDyingEnemies() const { return enemyManager->GetDyingEnemies(); }
 	void DyingEnemy(CEnemyUnit* enemy, int frame) { enemyManager->DyingEnemy(enemy, frame); }
 	bool EnemyInLOS(CEnemyUnit* data, CCircuitAI* ai);
@@ -83,6 +94,8 @@ public:
 	void RegisterEnemyFake(CCircuitDef::Id unitDefId, const springai::AIFloat3& pos, int timeout);
 	void UnregisterEnemyFake(CEnemyFake* data);
 
+	// Authority forwards sensor changes to CMapManager, which classifies
+	// contacts and updates visibility flags. LOS is direct line of sight.
 	void EnemyEnterLOS(CEnemyUnit* enemy, CCircuitAI* ai);
 	void EnemyLeaveLOS(CEnemyUnit* enemy, CCircuitAI* ai);
 	void EnemyEnterRadar(CEnemyUnit* enemy, CCircuitAI* ai);
@@ -94,6 +107,11 @@ public:
 	void Update(CCircuitAI* ai);
 	void EnqueueUpdate();
 
+	// Match a suspected shooter whose type is in unitDefIds. Use radius to
+	// choose candidate cells near enemyPos, then search cells from startPos to
+	// startPos + dir * (length - radius). In the second search, test a fixed
+	// box around each candidate against the forward ray. Returns the first
+	// matching contact as a borrowed pointer, or null if none matches.
 	CEnemyUnit* GetEnemyOrFakeIn(const springai::AIFloat3& startPos, const springai::AIFloat3& dir, float length,
 			const springai::AIFloat3& enemyPos, float radius, const std::set<CCircuitDef::Id>& unitDefIds);
 

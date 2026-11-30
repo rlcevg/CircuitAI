@@ -19,6 +19,9 @@ class ITaskModule;
 class IUnitTask;
 class CCircuitUnit;
 
+// Bridges native task managers and their optional AngelScript callbacks.
+// Managers call MakeTask when a unit needs work, then notify scripts when
+// tasks are added or removed. The manager and task pointers are borrowed.
 class ITaskModuleScript: public IModuleScript {
 public:
 	ITaskModuleScript(CScriptManager* scr, ITaskModule* mod);
@@ -28,9 +31,11 @@ protected:
 	void InitModule(asIScriptModule* mod);
 
 public:
+	// Use the native default when no script hook exists. A script execution
+	// failure returns nullptr; a successful hook may also return no task.
 	IUnitTask* MakeTask(CCircuitUnit* unit);
 	void TaskAdded(IUnitTask* task);
-	void TaskRemoved(IUnitTask* task, bool done);
+	void TaskRemoved(IUnitTask* task, bool done);  // done distinguishes completion from cancellation.
 
 protected:
 	struct SScriptInfo {

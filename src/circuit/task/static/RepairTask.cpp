@@ -70,6 +70,8 @@ void CSRepairTask::Update()
 		return;
 	}
 
+	// Abandon the assignment if either average income drops substantially
+	// from the values saved by the shared repair task.
 	if ((economyMgr->GetAvgMetalIncome() < savedIncome.metal * 0.6f) || (economyMgr->GetAvgEnergyIncome() < savedIncome.energy * 0.6f)) {
 		manager->AbortTask(this);
 	} else if ((++updCount % 4 == 0) && !units.empty()) {

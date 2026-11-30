@@ -12,6 +12,9 @@
 
 namespace circuit {
 
+// Temporary combat work for armed builders near the base. Target selection is
+// delegated to MilitaryManager; without a suitable target the builder leaves
+// this task. powerMod scales the threat limit used by that selection.
 class CCombatTask final: public IFighterTask {
 public:
 	CCombatTask(ITaskModule* mgr, float powerMod);

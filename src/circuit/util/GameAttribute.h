@@ -20,6 +20,10 @@ namespace circuit {
 
 class CCircuitAI;
 
+// State shared by CircuitAI instances in the current game: parsed setup,
+// terrain and resource data, and registries of side/role/attribute masks.
+// The circuits set contains borrowed AI pointers and is updated as instances
+// join and leave. Per-team managers keep their own mutable planning state.
 class CGameAttribute final {
 public:
 	using Circuits = std::unordered_set<CCircuitAI*>;
@@ -27,9 +31,11 @@ public:
 	CGameAttribute();
 	~CGameAttribute();
 
+	// Seed the process-wide C random-number generator and mark this data ready.
 	void Init(unsigned int seed);
 	bool IsInitialized() const { return isInitialized; }
 
+	// On a transition to true, notify each registered AI before setting the flag.
 	void SetGameEnd(bool value);
 	bool IsGameEnd() const { return isGameEnd; }
 	void RegisterAI(CCircuitAI* circuit) { circuits.insert(circuit); }

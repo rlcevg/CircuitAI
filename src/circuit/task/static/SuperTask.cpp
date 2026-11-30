@@ -101,7 +101,8 @@ void CSuperTask::Update()
 		&militaryMgr->GetTasks(IFighterTask::FightType::AA),
 	};
 	auto isTargetValid = [&avoidTasks, frame, sqAoe, inflMap, circuit](const CEnemyManager::SEnemyGroup& group) {
-		// Ally influence and own tasks avoidance
+		// Require enemy influence to exceed ally influence by at least INFL_EPS,
+		// and reject groups near selected own squads.
 		if (inflMap->GetInfluenceAt(group.pos) > -INFL_EPS) {
 			return false;
 		}

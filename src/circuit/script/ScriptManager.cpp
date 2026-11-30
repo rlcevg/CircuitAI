@@ -174,6 +174,8 @@ bool CScriptManager::Load(const char* modname, const std::string& subdir, const 
 		return false;
 	}
 
+	// Prefer a game-provided script when enabled and present; otherwise
+	// locate the script distributed with the AI.
 	std::string dirname;
 	OptionValues* options = circuit->GetSkirmishAI()->GetOptionValues();
 	const char* value = options->GetValueByKey("game_config");
@@ -218,11 +220,9 @@ bool CScriptManager::Load(const char* modname, const std::string& subdir, const 
 
 asIScriptFunction* CScriptManager::GetFunc(asIScriptModule* mod, const char* decl)
 {
-	// Find the function that is to be called.
 	asIScriptFunction* func = mod->GetFunctionByDecl(decl);
 	if (func == nullptr) {
-		// The function couldn't be found. Instruct the script writer
-		// to include the expected function in the script.
+		// Log missing optional hooks too so script authors can check declarations.
 		circuit->LOG("Script: '%s' not found!", decl);
 	}
 	return func;

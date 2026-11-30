@@ -78,6 +78,8 @@ bool CMapManager::HostileInLOS(CEnemyUnit* enemy)
 	}
 
 	if (enemy->NotInRadarAndLOS() && IsInLOS(enemy->GetPos())) {
+		// The last reported position is visible but the contact isn't. Keep its
+		// record for later rediscovery, but omit it from active map snapshots.
 		enemy->SetHidden();
 		return false;
 	}
@@ -121,7 +123,8 @@ bool CMapManager::EnemyEnterLOS(CEnemyUnit* enemy)
 
 	if (!enemy->IsAttacker()) {
 		if (enemy->GetInfluence() > .0f) {  // (2)
-			// threat prediction failed when enemy was unknown
+			// An unidentified radar contact was assumed hostile. LOS revealed a
+			// non-attacker, so move it to the peaceful set and clear that threat.
 			if (enemy->IsHidden()) {
 				enemy->ClearHidden();
 			}
@@ -203,6 +206,8 @@ void CMapManager::EnemyEnterRadar(CEnemyUnit* enemy)
 
 void CMapManager::EnemyLeaveRadar(CEnemyUnit* enemy)
 {
+	// Record the frame radar contact was lost. This does not erase the cached
+	// position or imply destruction; LOS may still see the unit independently.
 	enemy->SetLastSeen(circuit->GetLastFrame());
 	enemy->ClearInRadar();
 }
@@ -235,13 +240,12 @@ void CMapManager::DelFakeEnemy(CEnemyFake* enemy)
 
 bool CMapManager::IsInLOS(const AIFloat3& pos) const
 {
-	// res = 1 << Mod->GetLosMipLevel();
-	// the value for the full resolution position (x, z) is at index ((z * width + x) / res)
-	// the last value, bottom right, is at index (width/res * height/res - 1)
+	// Convert world-space x and z separately to sensor-grid coordinates;
+	// each flattened row has the corresponding sensor map width.
 
 	// FIXME: @see rts/Sim/Objects/SolidObject.cpp CSolidObject::UpdatePhysicalState
 	//        for proper "underwater" implementation
-	if (pos.y < -SQUARE_SIZE * 5) {  // Mod->GetRequireSonarUnderWater() = true
+	if (pos.y < -SQUARE_SIZE * 5) {  // This approximation requires sonar below the cutoff.
 		const int x = (int)pos.x / radarResConv;
 		const int z = (int)pos.z / radarResConv;
 		if (sonarMap[z * radarWidth + x] <= 0) {
@@ -256,9 +260,6 @@ bool CMapManager::IsInLOS(const AIFloat3& pos) const
 
 //bool CMapManager::IsInRadar(const AIFloat3& pos) const
 //{
-//	// the value for the full resolution position (x, z) is at index ((z * width + x) / res)
-//	// the last value, bottom right, is at index (width/res * height/res - 1)
-//
 //	// convert from world coordinates to radarmap coordinates
 //	const int x = (int)pos.x / radarResConv;
 //	const int z = (int)pos.z / radarResConv;

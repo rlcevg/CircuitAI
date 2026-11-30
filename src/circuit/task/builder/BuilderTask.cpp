@@ -104,12 +104,14 @@ IBuilderTask::~IBuilderTask()
 
 bool IBuilderTask::CanAssignTo(CCircuitUnit* unit) const
 {
-	// can unit build at all
+	// Existing work can be assisted by capable units; a new plan needs a unit
+	// that can build its definition. Solo builders are restricted further below.
 	const CCircuitDef* cdef = unit->GetCircuitDef();
 	if (((target == nullptr) || !cdef->IsAbleToAssist() || unit->IsAttrSolo()) && !cdef->CanBuild(buildDef)) {
 		return false;
 	}
-	// is extra buildpower required?
+	// Stop adding builders once their combined estimated metal use is enough
+	// to finish within the definition's goal build time.
 	CEconomyManager* economyMgr = manager->GetCircuit()->GetEconomyManager();
 	if (cost.metal < buildPower.metal * buildDef->GetGoalBuildTime(economyMgr->GetAvgMetalIncome())) {  // upper metal bound
 		return false;
@@ -180,6 +182,8 @@ void IBuilderTask::Start(CCircuitUnit* unit)
 
 void IBuilderTask::Update()
 {
+	// Call Execute for builders whose travel action ended, then reevaluate
+	// the next assignee in round-robin order. Stop if Execute returns false.
 	decltype(traveled) tmpTraveled = traveled;
 	for (CCircuitUnit* unit : tmpTraveled) {
 		if (!Execute(unit)) {
@@ -255,6 +259,8 @@ bool IBuilderTask::Execute(CCircuitUnit* unit)
 	)
 
 	const int frame = circuit->GetLastFrame();
+	// An already-created target is assisted with repair; otherwise reuse a
+	// still-buildable reserved site or search for a replacement below.
 	if (target != nullptr) {
 		TRY_UNIT(circuit, unit,
 			unit->CmdRepair(target, UNIT_CMD_OPTION, frame + FRAMES_PER_SEC * 60);
@@ -312,7 +318,10 @@ bool IBuilderTask::Execute(CCircuitUnit* unit)
 
 void IBuilderTask::OnUnitIdle(CCircuitUnit* unit)
 {
-	if (++buildFails <= 2) {  // Workaround due to engine's ability randomly disregard orders
+	// buildFails belongs to the task, so callbacks from its builders share the
+	// retry count. Retry twice, then remove the reporting builder; after the
+	// limit, abort only if no target exists and mark the site blocked.
+	if (++buildFails <= 2) {  // Retry when a builder becomes idle before completion.
 		Execute(unit);
 	} else if (buildFails <= TASK_RETRIES) {
 		RemoveAssignee(unit);
@@ -354,6 +363,9 @@ void IBuilderTask::OnUnitDestroyed(CCircuitUnit* unit, CEnemyInfo* attacker)
 
 void IBuilderTask::OnTravelEnd(CCircuitUnit* unit)
 {
+	// ITravelAction::OnEnd calls this during action-list traversal. Defer Execute
+	// by adding the unit to traveled; the task's next update processes that set.
+	// Issuing work immediately could mutate the list while it is being traversed.
 	traveled.insert(unit);
 }
 
@@ -369,6 +381,9 @@ void IBuilderTask::Deactivate()
 
 void IBuilderTask::SetBuildPos(const AIFloat3& pos)
 {
+	// The original position stays as the search center. Remove any previous
+	// footprint first, snap a valid new site to building coordinates, and
+	// register its footprint; an invalid position leaves no reservation.
 	CTerrainManager* terrainMgr = manager->GetCircuit()->GetTerrainManager();
 	if (geom::is_valid(buildPos)) {
 		terrainMgr->DelBlocker(buildDef, buildPos, facing);
@@ -383,6 +398,8 @@ void IBuilderTask::SetBuildPos(const AIFloat3& pos)
 
 void IBuilderTask::SetTarget(CCircuitUnit* unit)
 {
+	// Replace the planned-site reservation with one based on the actual unit's
+	// definition, facing and position. A null target clears the reservation.
 	CCircuitAI* circuit = manager->GetCircuit();
 	CTerrainManager* terrainMgr = circuit->GetTerrainManager();
 	if (geom::is_valid(buildPos)) {
@@ -403,6 +420,8 @@ void IBuilderTask::SetTarget(CCircuitUnit* unit)
 
 void IBuilderTask::UpdateTarget(CCircuitUnit* unit)
 {
+	// After a matched creation event, redirect all current assignees from
+	// starting a building to repairing/assisting the newly created unit.
 	// NOTE: unit->GetPos() may differ from buildPos
 	SetTarget(unit);
 
@@ -419,8 +438,8 @@ bool IBuilderTask::IsEqualBuildPos(CCircuitUnit* unit) const
 {
 	AIFloat3 pos = unit->GetPos(manager->GetCircuit()->GetLastFrame());
 	pos += unit->GetCircuitDef()->GetMidPosOffset(unit->GetUnit()->GetBuildingFacing());
-	// NOTE: Unit's position is affected by collisionVolumeOffsets, and there is no way to retrieve it.
-	//       Hence absurdly large error slack, @see factoryship.lua
+	// Apply the facing-adjusted offset to the engine's unit midpoint, then
+	// compare with buildPos using two map squares of slack on each horizontal axis.
 	return geom::is_equal_pos(pos, buildPos, SQUARE_SIZE * 2);
 }
 
@@ -448,6 +467,8 @@ bool IBuilderTask::Reevaluate(CCircuitUnit* unit)
 {
 	CCircuitAI* circuit = manager->GetCircuit();
 
+	// Cancel an expensive unstarted plan if income has collapsed and resource
+	// demand is high. Started targets and tasks opting out are retained.
 	// FIXME: Replace const 1000.0f with build time?
 	CEconomyManager* ecoMgr = circuit->GetEconomyManager();
 	if (canAutoAbort
@@ -545,6 +566,10 @@ bool IBuilderTask::Reevaluate(CCircuitUnit* unit)
 
 void IBuilderTask::UpdatePath(CCircuitUnit* unit)
 {
+	// A builder only needs to get within build range, not stand on the site.
+	// If the target is already in range, or both positions are within base
+	// defence range, skip AI pathfinding and let the travel action finish.
+	// Otherwise submit one asynchronous path query at a time for this unit.
 	CCircuitAI* circuit = manager->GetCircuit();
 	// TODO: Check IsForceUpdate, shield charge and retreat
 
@@ -578,6 +603,9 @@ void IBuilderTask::UpdatePath(CCircuitUnit* unit)
 	std::shared_ptr<IPathQuery> query = pathfinder->CreatePathSingleQuery(
 			unit, circuit->GetThreatMap(),
 			startPos, endPos, range, nullptr, cdef->GetPower() * 0.1f);
+	// Keep the query alive in the task while the scheduler works. Completion
+	// runs ApplyPath in the scheduler's game-job phase; removing the assignee
+	// or stopping the task drops its retained query and can suppress completion.
 	pathQueries[unit] = query;
 
 	pathfinder->RunQuery(circuit->GetScheduler().get(), query, [this](const IPathQuery* query) {
@@ -587,6 +615,8 @@ void IBuilderTask::UpdatePath(CCircuitUnit* unit)
 
 void IBuilderTask::ApplyPath(const CQueryPathSingle* query)
 {
+	// A short or empty path is treated as arrival here; it is not proof that
+	// construction will succeed. Execute checks the site and engine buildability.
 	const std::shared_ptr<CPathInfo>& pPath = query->GetPathInfo();
 	CCircuitUnit* unit = query->GetUnit();
 
@@ -599,6 +629,8 @@ void IBuilderTask::ApplyPath(const CQueryPathSingle* query)
 
 void IBuilderTask::HideAssignee(CCircuitUnit* unit)
 {
+	// Remove this worker's estimated resource rate before reconsidering or
+	// unassigning it. ShowAssignee performs the matching addition.
 	CEconomyManager* economyMgr = manager->GetCircuit()->GetEconomyManager();
 	if (buildDef == nullptr) {
 		const float buildSpeed = unit->GetBuildSpeed();
@@ -658,6 +690,8 @@ CAllyUnit* IBuilderTask::FindSameAlly(CCircuitUnit* builder, const std::vector<U
 
 void IBuilderTask::FindBuildSite(CCircuitUnit* builder, const AIFloat3& pos, float searchRadius)
 {
+	// TerrainManager screens candidates by placement and by whether this
+	// builder can safely reach build range. SetBuildPos reserves the result.
 	FindFacing(pos);
 
 	CTerrainManager* terrainMgr = manager->GetCircuit()->GetTerrainManager();
@@ -683,6 +717,9 @@ void IBuilderTask::FindFacing(const springai::AIFloat3& pos)
 
 void IBuilderTask::ExecuteChain(SBuildChain* chain)
 {
+	// Follow-up construction is configured per completed definition. The
+	// chain may request energy, a pylon, defence, terrain work or ordered builds.
+	// The checks below decide which configured follow-ups apply.
 	assert(chain != nullptr);
 	CCircuitAI* circuit = manager->GetCircuit();
 
@@ -890,6 +927,9 @@ void IBuilderTask::ExecuteChain(SBuildChain* chain)
 
 bool IBuilderTask::Load(std::istream& is)
 {
+	// Base task state precedes builder fields in the stream. Saved definition
+	// and target IDs are resolved against the current AI; a resolved ordinary
+	// construction target is re-registered as unfinished work.
 	CCircuitDef::Id bdefId;
 	CCircuitUnit::Id targetId;
 	float positionF3[3];
@@ -916,6 +956,8 @@ bool IBuilderTask::Load(std::istream& is)
 
 void IBuilderTask::Save(std::ostream& os) const
 {
+	// Store IDs rather than pointers and write coordinates as three floats.
+	// Load must read fields in exactly the order given by SERIALIZE above.
 	CCircuitDef::Id bdefId = (buildDef != nullptr) ? buildDef->GetId() : -1;
 	CCircuitUnit::Id targetId = (target != nullptr) ? target->GetId() : -1;
 	float positionF3[3];

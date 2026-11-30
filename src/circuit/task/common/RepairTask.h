@@ -13,6 +13,9 @@
 
 namespace circuit {
 
+// Shared repair/assist logic for mobile builders and static assistants. The
+// target may belong to an ally, so its ID is retained even when no team-unit
+// wrapper exists. A null target asks Start to look for a nearby damaged unit.
 class IRepairTask: public IBuilderTask {
 public:
 	IRepairTask(ITaskModule* mgr, Priority priority, Type type, CAllyUnit* target, int timeout = 0);
@@ -37,6 +40,8 @@ public:
 	ICoreUnit::Id GetTargetId() const { return targetId; }
 
 protected:
+	// Return the first damaged friendly unit in search range whose speed is
+	// within the builder's threshold, or nullptr if none is found.
 	CAllyUnit* FindUnitToAssist(CCircuitUnit* unit);
 
 	void SetRepTarget(CAllyUnit* unit);
@@ -44,7 +49,7 @@ protected:
 	virtual bool Load(std::istream& is) override;
 	virtual void Save(std::ostream& os) const override;
 
-	ICoreUnit::Id targetId;  // Ignore "target" variable because ally units are vague
+	ICoreUnit::Id targetId;  // Resolves allied targets not represented by the team-unit pointer.
 };
 
 } // namespace circuit

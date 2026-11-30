@@ -51,17 +51,23 @@ struct SMobileType;
 struct SImmobileType;
 struct SSector;
 
+// One sector as seen by a particular movement type. S points to terrain
+// measurements shared by all types; area identifies the connected region
+// this type can traverse, or is null when no region was assigned.
 struct SAreaSector {
 	SAreaSector() : S(nullptr), area(nullptr) {}
 
-	// NOTE: some of these values are loaded as they become needed, use GlobalTerrainMap functions
 	SSector* S;  // always valid
-	SArea* area;  // The TerrainMapArea this sector belongs to, otherwise = 0 until
-	// Use this to find the closest sector useable by a unit with a different MoveType, the 0 pointer may be valid as a key index
-	std::map<SMobileType*, SAreaSector*> sectorAlternativeM;  // uninitialized
-	std::map<SImmobileType*, SSector*> sectorAlternativeI;  // uninitialized
+	SArea* area;
+	// Lazy caches populated by CTerrainManager's closest/alternative-sector
+	// searches. Cached results can be null if no suitable sector is found.
+	std::map<SMobileType*, SAreaSector*> sectorAlternativeM;
+	std::map<SImmobileType*, SSector*> sectorAlternativeI;
 };
 
+// A connected set of sectors traversable by one movement type on the coarse
+// terrain grid. An area can exist with areaUsable false if it covers less
+// than 16% of the map.
 struct SArea {
 	SArea(SMobileType* TMMobileType)
 		: areaUsable(false)
@@ -73,12 +79,14 @@ struct SArea {
 	SMobileType* mobileType;
 	std::map<int, SAreaSector*> sector;         // key = sector index, a list of all sectors belonging to it
 	std::map<int, SAreaSector*> sectorClosest;  // key = sector indexes not in "sector", indicates the sector belonging to this map-area with the closest distance
-	// NOTE: use TerrainData::GetClosestSector: these values are not initialized but are instead loaded as they become needed
+	// sectorClosest is a lazy cache filled by CTerrainManager::GetClosestSector.
 	float percentOfMap;  // 0-100
 };
 
 #define MAP_AREA_LIST_SIZE	50
 
+// Terrain capabilities shared by unit definitions with the same movement
+// properties. area groups sectors that this movement type can reach together.
 struct SMobileType {
 	using Id = int;
 
@@ -97,7 +105,7 @@ struct SMobileType {
 	bool typeUsable;  // Should units of this type be used on this map
 	std::vector<SAreaSector> sector;  // Each MoveType has it's own sector list, GlobalTerrainMap->GetSectorIndex() gives an index
 	std::vector<SArea> area;  // Each MoveType has it's own MapArea list
-	SArea* areaLargest;  // Largest area usable by this type, otherwise = 0
+	SArea* areaLargest;  // Largest recorded area, even if areaUsable is false.
 
 	float maxSlope;      // = MoveData*->maxSlope
 	float maxElevation;  // = -ud->minWaterDepth
@@ -108,6 +116,9 @@ struct SMobileType {
 	int udCount;
 };
 
+// Terrain measurements for one coarse part of the map. Positions use engine
+// world units (elmos): X/Z are the map plane and Y is elevation. Sector
+// indices increase across X, then along Z.
 struct SSector {
 	SSector()
 		: isWater(false)
@@ -117,16 +128,18 @@ struct SSector {
 		, maxSlope(.0f)
 	{}
 
-	bool isWater;  // (Water = true) (Land = false)
+	bool isWater;  // True when at most half the sampled sector is land.
 	springai::AIFloat3 position;  // center of the sector, same as unit positions
 
-	// only used during initialization
+	// Recomputed for sectors affected by terrain updates as well as at initialization.
 	float percentLand;   // 0-100
 	float minElevation;  // 0 or less for water
 	float maxElevation;
 	float maxSlope;      // 0 or higher
 };
 
+// Placement restrictions for definitions that cannot move, such as buildings.
+// Its sector map is a coarse suitability filter, not an engine build check.
 struct SImmobileType {
 	using Id = int;
 
@@ -149,6 +162,8 @@ struct SImmobileType {
 	int udCount;
 };
 
+// A terrain snapshot. Its vectors own the objects referred to by pointers in
+// SArea/SAreaSector. Pointer users must coordinate a handover to a new snapshot.
 struct SAreaData {
 	SAreaData()
 		: minElevation(.0f)
@@ -157,6 +172,8 @@ struct SAreaData {
 		, heightMapXSize(0)
 	{}
 
+	// Sample the height grid at an in-bounds world X/Z position; no bounds
+	// checking or interpolation is performed here.
 	float GetElevationAt(float posX, float posZ) const {
 		return heightMap[int(posZ) / SQUARE_SIZE * heightMapXSize + int(posX) / SQUARE_SIZE];
 	}
@@ -176,6 +193,10 @@ struct SAreaData {
 
 #define BOUND_EXT	3e3f
 
+// Shared terrain analysis for allied CircuitAI instances. Init samples the
+// engine maps and groups sectors by movement type; AnalyzeMap also builds
+// strategic areas and choke points. Later changes are calculated into the
+// inactive SAreaData buffer before users switch to the new snapshot.
 class CTerrainData final: public bwem::IGrid {
 public:
 	CTerrainData();
@@ -184,6 +205,9 @@ public:
 	void AnalyzeMap(circuit::CCircuitAI* circuit);
 
 	static circuit::CMap* GetMap() { return map; }
+	// Clamp X/Z into the playable map; Y is left unchanged. The directional
+	// overload limits a displacement pos + dir * len to the map and updates
+	// len; with normalized horizontal dir this is the 2D travel distance.
 	static void CorrectPosition(springai::AIFloat3& position);
 	static springai::AIFloat3 CorrectPosition(const springai::AIFloat3& pos, const springai::AIFloat3& dir, float& len);
 
@@ -194,20 +218,25 @@ public:
 	static float boundZ;
 
 // >>> RAI's GlobalTerrainMap ---- BEGIN
-	int GetSectorIndex(const springai::AIFloat3& position) const {  // use IsSectorValid() to insure the index is valid
+	// Convert world position to a row-major sector index. Caller must ensure
+	// position is in bounds; a valid flattened index alone is not a full X/Z
+	// bounds check.
+	int GetSectorIndex(const springai::AIFloat3& position) const {
 		return sectorXSize * (int(position.z) / convertStoP) + int(position.x) / convertStoP;
 	}
 	bool IsSectorValid(const int& sIndex) {
 		return (sIndex >= 0) && (sIndex < sectorXSize * sectorZSize);
 	}
 
-	SAreaData areaData0, areaData1;  // Double-buffer for threading
+	// Two snapshots allow the worker to prepare terrain while existing readers
+	// still use the published one. Scheduling coordinates the later switch.
+	SAreaData areaData0, areaData1;
 	std::atomic<SAreaData*> pAreaData;
 	std::map<int, SMobileType::Id> udMobileType;    // key = ud->id, Used to find a TerrainMapMobileType for a unit
 	std::map<int, SImmobileType::Id> udImmobileType;  // key = ud->id, Used to find a TerrainMapImmobileType for a unit
 
-	bool waterIsHarmful;  // Units are damaged by it (Lava/Acid map)
-	bool waterIsAVoid;    // (Space map)
+	bool waterIsHarmful;  // CircuitAI's harmful-water classification.
+	bool waterIsAVoid;    // CircuitAI also excludes hover movement in this case.
 
 	static int convertStoP;  // Sector to Position: times this value for conversion, divide for the reverse
 

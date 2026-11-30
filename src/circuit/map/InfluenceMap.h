@@ -31,17 +31,27 @@ class CMapManager;
 class CAllyUnit;
 class IMainJob;
 
+// A coarse grid for estimating local enemy and friendly strength. Influence
+// fades with distance from each contributing unit. Unarmed friendly units
+// contribute only if they cannot fly and only to the defensive layer.
+// The grid uses cells four terrain sectors wide in each direction.
 class CInfluenceMap final {
 public:
 	CInfluenceMap(CMapManager* manager);
 	~CInfluenceMap();
 
 	void ReadConfig();
+	// Start rebuilding the inactive grid. A worker paints known enemies, then a
+	// game-thread job adds friendly units and publishes the completed grid.
 	void EnqueueUpdate();
 	bool IsUpdating() const { return isUpdating; }
 
+	// Positions must map to a valid cell. The combined influence is ally minus
+	// enemy influence; positive values favor allies and negative values enemies.
 	float GetEnemyInflAt(const springai::AIFloat3& position) const;
 	float GetAllyInflAt(const springai::AIFloat3& position) const;
+	// Defensive influence counts stationary attackers and unarmed non-flying
+	// friendly units. Combined influence uses the separate ally and enemy layers.
 	float GetAllyDefendInflAt(const springai::AIFloat3& position) const;
 	float GetInfluenceAt(const springai::AIFloat3& position) const;
 
@@ -84,7 +94,9 @@ private:
 
 //	float vulnMax;
 
-	SInfluenceData inflData0, inflData1;  // Double-buffer for threading
+	// The worker fills enemy influence in the inactive buffer; the game job
+	// adds friendly influence and publishes it after computing the difference.
+	SInfluenceData inflData0, inflData1;
 	std::atomic<SInfluenceData*> pInflData;
 	float* drawEnemyInfl;
 	float* drawAllyInfl;

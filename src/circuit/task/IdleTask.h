@@ -12,6 +12,8 @@
 
 namespace circuit {
 
+// Shared holding task for units that need work. It periodically asks the
+// manager to choose another task, spreading reassignment across updates.
 class CIdleTask final: public IUnitTask {
 public:
 	CIdleTask(ITaskModule* mgr);

@@ -15,6 +15,8 @@ namespace circuit {
 
 class CQueryCostMap;
 
+// Moves damaged units toward a repairer or haven and returns them to idle
+// after recovery. Some special units use their own rearm/boost commands.
 class CRetreatTask final: public IUnitTask {
 public:
 	CRetreatTask(ITaskModule* mgr, int timeout = ASSIGN_TIMEOUT);
@@ -36,6 +38,8 @@ public:
 	virtual void OnUnitDamaged(CCircuitUnit* unit, CEnemyInfo* attacker) override;
 	virtual void OnUnitDestroyed(CCircuitUnit* unit, CEnemyInfo* attacker) override;
 
+	// Consider a proposed repairer asynchronously using a path-cost map. Its ID
+	// is revalidated after the worker finishes because the unit/task can change.
 	void CheckRepairer(CCircuitUnit* newRep);
 	void SetRepairer(CCircuitUnit* unit) { repairer = unit; }
 	CCircuitUnit* GetRepairer() const { return repairer; }
@@ -50,7 +54,7 @@ private:
 	void ApplyCostMap(const CQueryCostMap* query, CCircuitUnit* newRep);
 
 	CCircuitUnit* repairer;
-	std::shared_ptr<IPathQuery> costQuery;  // owner
+	std::shared_ptr<IPathQuery> costQuery;  // Async cost map for choosing a repairer.
 };
 
 } // namespace circuit

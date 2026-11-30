@@ -1,6 +1,9 @@
 #include "../../unit.as"
 
 
+// Builder-manager hooks. AiMakeTask delegates to the native default policy;
+// the empty assignment and task hooks below are places to observe decisions.
+// usage distinguishes the manager's reason for registering a unit.
 namespace Builder {
 
 CCircuitUnit@ energizer1 = null;
@@ -129,7 +132,10 @@ void AiUnitAdded(CCircuitUnit@ unit, Unit::UseAs usage)
 	if (usage != Unit::UseAs::BUILDER || cdef.IsRoleAny(Unit::Role::COMM.mask))
 		return;
 
-	// constructor with BASE attribute is assigned to tasks near base
+	// Mark at most one builder below 200 metal and one at or above 200 with BASE
+	// to use the native policy that prefers work near base. A non-flying builder
+	// qualifies for the cheaper slot if more units of its type exist than the
+	// configured escort limit.
 	if (cdef.costM < 200.f) {
 		if (energizer1 is null
 			&& (uint(cdef.count) > aiMilitaryMgr.GetGuardTaskNum() || cdef.IsAbleToFly()))
@@ -153,6 +159,8 @@ void AiUnitRemoved(CCircuitUnit@ unit, Unit::UseAs usage)
 		@energizer2 = null;
 }
 
+// Save IDs rather than handles: loading resolves each ID to a current team
+// unit and reapplies BASE, because the per-unit attribute is not saved here.
 void AiLoad(IStream& istream)
 {
 	Id e1id = -1, e2id = -1;

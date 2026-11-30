@@ -15,6 +15,8 @@ namespace circuit {
 class CCircuitAI;
 class CEnergyData;
 
+// Discovers geothermal features suitable for the configured geothermal
+// building and stores their world positions in the shared EnergyData.
 class CEnergyManager final {
 public:
 	CEnergyManager(CCircuitAI* circuit, CEnergyData* energyData);
@@ -28,6 +30,7 @@ public:
 
 	const CEnergyData::Geos& GetSpots() const { return energyData->GetSpots(); }
 
+	// Check index and approximate X/Z position; this does not check occupancy.
 	bool IsSpotValid(int index, const springai::AIFloat3& pos) const;
 
 private:

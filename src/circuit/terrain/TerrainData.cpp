@@ -37,7 +37,8 @@ using namespace circuit;
 using namespace springai;
 
 #define AREA_UPDATE_RATE	(FRAMES_PER_SEC * 10)
-// FIXME: Make Engine consts available to AI. @see rts/Sim/MoveTypes/MoveDefHandler.cpp
+// Local copies of Recoil's private water-damage thresholds in MoveDefHandler.cpp.
+// The current classification below does not use these thresholds.
 #define MAX_ALLOWED_WATER_DAMAGE_GMM	1e3f
 #define MAX_ALLOWED_WATER_DAMAGE_HMM	1e4f
 
@@ -104,7 +105,10 @@ void CTerrainData::Init(CCircuitAI* circuit)
 	float waterDamage = map->GetWaterDamage();  // scaled by (UNIT_SLOWUPDATE_RATE / GAME_SPEED)
 	std::string waterText = "  Water Damage: " + utils::float_to_string(waterDamage/*, "%-.*G"*/);
 	// @see rts/Sim/MoveTypes/MoveDefHandler.cpp
-	if ((waterDamage > 0) || circuit->GetSetupManager()->IsWaterHarmful()) {  // >= MAX_ALLOWED_WATER_DAMAGE_GMM
+	// CircuitAI conservatively treats any damage or configured harmful water
+	// as both harmful and void for terrain classification; this is not the
+	// engine's threshold-based movement rule.
+	if ((waterDamage > 0) || circuit->GetSetupManager()->IsWaterHarmful()) {
 		waterIsHarmful = true;
 		waterText += " (This map's water is harmful to land units";
 //		if (waterDamage >= MAX_ALLOWED_WATER_DAMAGE_HMM) {  // TODO: Mark water blocks as threat?
@@ -271,6 +275,9 @@ void CTerrainData::Init(CCircuitAI* circuit)
 	maxElevation = std::numeric_limits<float>::min();
 	percentLand = 0.0;
 
+	// Reduce many engine height/slope samples to one set of measurements per
+	// sector. Movement and placement use the sector's worst slope and elevation
+	// bounds so later searches do not have to inspect every fine map sample.
 	for (int z = 0; z < sectorZSize; z++) {
 		for (int x = 0; x < sectorXSize; x++) {
 			int i = (z * sectorXSize) + x;
@@ -406,7 +413,9 @@ void CTerrainData::Init(CCircuitAI* circuit)
 			}
 		}
 
-		// Group sectors into areas
+		// Flood-fill eligible sectors using four neighbors. Each component is a
+		// candidate movement area; very small components and excess components
+		// may be discarded before pointers are assigned to the retained areas.
 		int i, iX, iZ, areaSize = 0;  // Temp Var.
 		while (!sectorsRemaining.empty() || !sectorSearch.empty()) {
 
@@ -706,6 +715,8 @@ void CTerrainData::EnqueueUpdate()
 	}
 	isUpdating = true;
 
+	// Capture engine data before starting the worker. The worker then rebuilds
+	// the inactive area snapshot, leaving current readers on the old one.
 	map->GetHeightMap(GetNextAreaData()->heightMap);
 	map->GetSlopeMap(slopeMap);
 
@@ -727,9 +738,9 @@ std::shared_ptr<IMainJob> CTerrainData::UpdateAreas()
 	float& maxElevation = areaData.maxElevation;
 	float& percentLand = areaData.percentLand;
 
-	/*
-	 *  Reset areaData
-	 */
+	// Begin with the previous snapshot's sector measurements, but rebuild the
+	// pointer-based caches against the new snapshot's own storage. Reusing old
+	// pointers would make new areas refer into the buffer being replaced.
 	SAreaData& prevAreaData = *pAreaData.load();
 	decltype(areaData.sector)::iterator its = sector.begin();
 	for (auto& s : prevAreaData.sector) {
@@ -783,6 +794,9 @@ std::shared_ptr<IMainJob> CTerrainData::UpdateAreas()
 		}
 		return false;
 	};
+	// Height samples identify sectors needing fresh measurements. Unchanged
+	// sectors retain their copied values; changed sectors also update the
+	// placement suitability maps for immobile unit types.
 	std::set<int> changedSectors;
 
 	for (int z = 0; z < sectorZSize; z++) {
@@ -862,6 +876,10 @@ std::shared_ptr<IMainJob> CTerrainData::UpdateAreas()
 	/*
 	 *  Determine areas per mobileType
 	 */
+	// Rebuild a movement type if a changed sector's new eligibility differs
+	// from whether it belonged to a retained old area. Sectors discarded from
+	// small areas can also trigger a rebuild. Otherwise copy old components,
+	// remapping pointers to the new buffer.
 	auto shouldRebuild = [this, &changedSectors, &sector](SMobileType& mt) {
 		for (auto iS : changedSectors) {
 			if ((mt.canHover && (mt.maxElevation >= sector[iS].maxElevation) && !waterIsAVoid && ((sector[iS].maxElevation <= 0) || (mt.maxSlope >= sector[iS].maxSlope))) ||
@@ -989,6 +1007,8 @@ std::shared_ptr<IMainJob> CTerrainData::UpdateAreas()
 
 void CTerrainData::ScheduleUsersUpdate()
 {
+	// Each initialized AI must update its terrain-dependent state. The shared
+	// snapshot is not published until all of those users acknowledge the work.
 	aiToUpdate = 0;
 	const int interval = gameAttribute->GetCircuits().size();
 	for (CCircuitAI* circuit : gameAttribute->GetCircuits()) {

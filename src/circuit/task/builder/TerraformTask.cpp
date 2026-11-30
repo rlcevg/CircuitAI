@@ -76,6 +76,8 @@ void CBTerraformTask::Start(CCircuitUnit* unit)
 
 		const float offsetX = 2 * SQUARE_SIZE;
 		const float offsetZ = 2 * SQUARE_SIZE;
+		// Build a payload with five x/z points closing a rectangle, followed by
+		// the unit ID. CmdTerraform currently does not send the command.
 		std::vector<float> params;
 		params.push_back(1.0f);  // 1: terraform_type, 1 == level, 5 == restore
 		params.push_back(circuit->GetTeamId());  // 2: teamId
@@ -166,6 +168,8 @@ void CBTerraformTask::OnUnitIdle(CCircuitUnit* unit)
 
 bool CBTerraformTask::Load(std::istream& is)
 {
+	// The target ID follows common builder state. Reset the attempt state so a
+	// restored task may attempt its operation again when started.
 	IBuilderTask::Load(is);
 	SERIALIZE(is, read)
 

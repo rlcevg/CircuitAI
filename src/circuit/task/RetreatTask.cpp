@@ -107,6 +107,9 @@ void CRetreatTask::RemoveAssignee(CCircuitUnit* unit)
 
 void CRetreatTask::Start(CCircuitUnit* unit)
 {
+	// Prefer a repairer in friendly influence. Otherwise choose a reachable
+	// factory haven, falling back to the base (and possibly choosing a new base).
+	// The query ends within range of that destination rather than at its center.
 	if ((unit->GetTravelAct() == nullptr) || unit->GetTravelAct()->IsFinished()) {
 		return;
 	}
@@ -164,6 +167,9 @@ void CRetreatTask::Start(CCircuitUnit* unit)
 
 void CRetreatTask::Update()
 {
+	// Normally return a unit to idle above 98% health, with sufficient shield
+	// charge if equipped and no active disarm. A safe builder can return earlier.
+	// Iterate a copy because Recovered can remove assignees from this task.
 	CCircuitAI* circuit = manager->GetCircuit();
 	const int frame = circuit->GetLastFrame();
 	bool isExecute = (++updCount % 2 == 0);
@@ -251,7 +257,7 @@ void CRetreatTask::OnUnitIdle(CCircuitUnit* unit)
 		if (/*cdef->GetDef()->IsAbleToAssist() || */cdef->IsAbleToRepair()) {
 			AIFloat3 pos = unitPos;
 			if (unit->GetUnit()->IsCloaked()) {
-				pos += AIFloat3(SQUARE_SIZE * 2, 0, SQUARE_SIZE * 2);  // don't move, but assist if required
+				pos += AIFloat3(SQUARE_SIZE * 2, 0, SQUARE_SIZE * 2);  // short patrol offset
 				CTerrainManager::CorrectPosition(pos);
 			} else {
 				const float size = SQUARE_SIZE * 16;
@@ -393,6 +399,9 @@ CCircuitUnit* CRetreatTask::ValidateNewRepairer(const IPathQuery* query, int new
 
 void CRetreatTask::ApplyCostMap(const CQueryCostMap* query, CCircuitUnit* newRep)
 {
+	// Compare the current repairer (or haven) against the retreating unit's
+	// current position, using costs from the query. Mobile endpoints receive
+	// a halved cost. This code does not query newRep's position directly.
 	CCircuitAI* circuit = manager->GetCircuit();
 	const int frame = circuit->GetLastFrame();
 	CPathFinder* pathfinder = circuit->GetPathfinder();

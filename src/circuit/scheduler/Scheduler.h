@@ -17,11 +17,16 @@
 
 namespace circuit {
 
+// Schedules short game-thread jobs and shares a worker pool between AI
+// instances. Each worker job may return a completion job, which ProcessJobs
+// runs on the game thread. Frame values are simulation frames, not seconds.
 class CScheduler final {
 public:
 	CScheduler();
 	~CScheduler();
 
+	// Supply this scheduler's shared owner before queueing worker jobs. The
+	// scheduler keeps only a weak reference so queued work cannot keep it alive.
 	void Init(const std::shared_ptr<CScheduler>& thisPtr) { self = thisPtr; }
 	void ProcessInit();
 	void ProcessRelease();
@@ -31,6 +36,11 @@ private:
 	void StartThreads();
 
 public:
+	// Job factories bind the callable and extra arguments for later execution.
+	// GameJob runs on the game thread; WorkJob runs on a worker and returns an
+	// optional game-thread completion job. PathJob passes the worker index and
+	// query pointer before the bound arguments. PathedJob passes just the query
+	// pointer before them. Both skip the callback if the query has expired.
 	template<typename _Callable, typename... _Args>
 	static std::shared_ptr<IMainJob> GameJob(_Callable&& __f, _Args&&... __args) {
 		return _M_make_game_routine(std::bind(std::forward<_Callable>(__f), std::forward<_Args>(__args)...));
@@ -50,23 +60,20 @@ public:
 				std::placeholders::_1, std::placeholders::_2, std::forward<_Args>(__args)...));
 	}
 
-	/*
-	 * Add task at specified frame, or execute immediately at next frame
-	 */
+	// Run once in the one-shot pass at or after frame. A due job added during
+	// that pass can run in the same ProcessJobs call.
 	void RunJobAt(const std::shared_ptr<IMainJob>& task, int frame = 0) {
 		onceTasks.push_back({task, frame});
 	}
 
-	/*
-	 * Add task at frame relative to current frame
-	 */
+	// Schedule relative to the last frame passed to ProcessJobs, not wall time.
 	void RunJobAfter(const std::shared_ptr<IMainJob>& task, int frame = 0) {
 		onceTasks.push_back({task, lastFrame + frame});
 	}
 
-	/*
-	 * Add task at specified interval
-	 */
+	// The first run is due at the last processed frame plus frameOffset.
+	// Each subsequent run is due frameInterval frames after the actual run.
+	// ProcessJobs runs each repeat at most once per call.
 	void RunJobEvery(const std::shared_ptr<IMainJob>& task, int frameInterval = FRAMES_PER_SEC, int frameOffset = 0) {
 		repeatTasks.push_back({task, frameInterval, lastFrame - frameInterval + frameOffset});
 	}
@@ -76,19 +83,17 @@ public:
 	 */
 	void ProcessJobs(int frame);
 
-	/*
-	 * Run concurrent task, finalize on success at main thread
-	 */
+	// Queue worker work. A non-null job returned by Run is queued for the
+	// owning scheduler's ProcessJobs completion phase, not run on the worker.
 	void RunParallelJob(const std::shared_ptr<IThreadJob>& task);
 
 	/*
-	 * Same as RunParallelTask but pushes task in front of the queue
+	 * Same as RunParallelJob but pushes task in front of the shared queue.
 	 */
 	void RunPriorityJob(const std::shared_ptr<IThreadJob>& task);
 
-	/*
-	 * Remove scheduled task from queue
-	 */
+	// Remove matching one-shot and repeating jobs. During ProcessJobs removal
+	// is deferred until the end of that call; it does not cancel worker jobs.
 	void RemoveJob(const std::shared_ptr<IMainJob>& task);
 
 	/*

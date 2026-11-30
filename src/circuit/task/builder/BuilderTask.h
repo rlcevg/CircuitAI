@@ -27,6 +27,20 @@ struct SResource {
 	float energy;
 };
 
+// Shared construction and builder-action bookkeeping. A task may represent
+// work on an existing target as well as a planned building. For a new building,
+// position is a requested search center; buildPos becomes the selected site.
+// The invalid position sentinel means no site has been selected yet. Builders
+// travel into range, then issue a build or repair command. Specialized tasks
+// override that flow for work such as reclaiming, repair and patrol.
+//
+// For a normal building, the selected buildPos is a snapped build site, and
+// SetBuildPos reserves its footprint in the terrain blocking map so later
+// placement avoids it. When the engine reports the unfinished building,
+// CBuilderManager matches its definition and position to this task; SetTarget
+// then switches execution from starting construction to assisting that unit.
+// target is a borrowed team-unit pointer and can be null before creation or
+// for allied repair work. Do not infer "new construction" from buildDef alone.
 class IBuilderTask: public IUnitTask {
 public:
 	friend class CInitScript;
@@ -64,6 +78,9 @@ private:
 	static BuildName buildNames;
 
 protected:
+	// cost is the task's metal and energy estimate; shake controls the
+	// random search offset around position in world units, and timeout is in
+	// simulation frames. buildDef can be null for non-construction work.
 	IBuilderTask(ITaskModule* mgr, Priority priority,
 				 CCircuitDef* buildDef, const springai::AIFloat3& position,
 				 Type type, BuildType buildType, SResource cost, float shake = SQUARE_SIZE * 32, int timeout = ASSIGN_TIMEOUT);
@@ -91,6 +108,8 @@ public:
 
 	virtual void OnTravelEnd(CCircuitUnit* unit) override;
 
+	// These control the timeout clock for tasks kept outside/inside the active
+	// builder queue; they do not themselves insert the task into that queue.
 	virtual void Activate();
 	void Deactivate();
 
@@ -104,10 +123,15 @@ public:
 	float GetCostM() const { return cost.metal; }
 	float GetCostE() const { return cost.energy; }
 
+	// Reserve the new site in the terrain blocking map, replacing the old
+	// reservation. Passing the invalid sentinel removes the reservation.
 	virtual void SetBuildPos(const springai::AIFloat3& pos);
 	const springai::AIFloat3& GetBuildPos() const { return buildPos; }
 	const springai::AIFloat3& GetPosition() const { return geom::is_valid(buildPos) ? buildPos : position; }
 
+	// Bind an existing team unit and update the build definition, facing and
+	// reserved site. nullptr clears the target and site while retaining the
+	// build definition and facing.
 	virtual void SetTarget(CCircuitUnit* unit);
 	CCircuitUnit* GetTarget() const { return target; }
 	void UpdateTarget(CCircuitUnit* unit);
@@ -117,6 +141,8 @@ public:
 	void SetFacing(int value) { facing = value; }
 	int GetFacing() const { return facing; }
 
+	// A successful task activates its nextTask; cancellation leaves the chain
+	// owned by this task for destruction instead.
 	void SetNextTask(IBuilderTask* task) { nextTask = task; }
 	IBuilderTask* GetNextTask() const { return nextTask; }
 
@@ -127,6 +153,7 @@ protected:
 	CCircuitUnit* GetNextAssignee();
 	void Update(CCircuitUnit* unit);
 	virtual bool Reevaluate(CCircuitUnit* unit);
+	// Request a path asynchronously; ApplyPath handles the completed result.
 	void UpdatePath(CCircuitUnit* unit);
 	void ApplyPath(const CQueryPathSingle* query);
 	void HideAssignee(CCircuitUnit* unit);
@@ -141,7 +168,7 @@ protected:
 	virtual void Save(std::ostream& os) const override;
 
 	BuildType buildType;
-	springai::AIFloat3 position;
+	springai::AIFloat3 position;  // Requested search center, before site selection.
 	float shake;  // Alter/randomize position by offset
 	CCircuitDef* buildDef;
 	bool canAutoAbort;
@@ -149,7 +176,7 @@ protected:
 	SResource buildPower;  // task's metal and energy per second expenditure
 	SResource cost;
 	CCircuitUnit* target;  // FIXME: Replace target with unitId
-	springai::AIFloat3 buildPos;
+	springai::AIFloat3 buildPos;  // Selected site or target position; may be invalid.
 	int facing;
 	IBuilderTask* nextTask;  // old list style
 	CCircuitUnit* initiator;
@@ -159,8 +186,8 @@ protected:
 
 	decltype(units)::const_iterator unitIt;  // update iterator
 
-	std::set<CCircuitUnit*> traveled;
-	std::set<CCircuitUnit*> executors;
+	std::set<CCircuitUnit*> traveled;  // Arrivals awaiting execution on update.
+	std::set<CCircuitUnit*> executors;  // Assignees that have begun execution.
 
 #ifdef DEBUG_VIS
 	virtual void Log() override;

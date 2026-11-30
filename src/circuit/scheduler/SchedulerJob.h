@@ -16,9 +16,7 @@ namespace circuit {
 
 class IPathQuery;
 
-/*
- * IMainJob
- */
+// Work run by the scheduler's main-thread processing calls.
 class IMainJob {
 protected:
 	IMainJob() {}
@@ -50,6 +48,8 @@ public:
 	CPathedJob(const std::shared_ptr<IPathQuery>& query, _Callable&& __f)
 		: _M_func(std::forward<_Callable>(__f)), query(query) {}
 
+	// Lock the weak query reference for the duration of the callback. Skip the
+	// callback if the query has expired.
 	virtual void Run() override {
 		std::shared_ptr<IPathQuery> pQuery = query.lock();
 		if (pQuery != nullptr) {
@@ -68,9 +68,8 @@ std::shared_ptr<CPathedJob<_Callable>> _M_make_pathed_routine(const std::shared_
 	return std::make_shared<CPathedJob<_Callable>>(query, std::forward<_Callable>(__f));
 }
 
-/*
- * IThreadJob
- */
+// Worker job optionally returns a main-thread completion job; nullptr means
+// no completion is queued. num is the shared worker's index.
 class IThreadJob {
 protected:
 	IThreadJob() {}
@@ -102,6 +101,7 @@ public:
 	CPathJob(const std::shared_ptr<IPathQuery>& query, _Callable&& __f)
 		: _M_func(std::forward<_Callable>(__f)), query(query) {}
 
+	// If the query has expired before Run starts, no work or completion runs.
 	virtual std::shared_ptr<IMainJob> Run(int num) override {
 		std::shared_ptr<IPathQuery> pQuery = query.lock();
 		if (pQuery != nullptr) {

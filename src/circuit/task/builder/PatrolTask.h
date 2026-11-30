@@ -12,6 +12,7 @@
 
 namespace circuit {
 
+// Mobile-builder patrol; adds the special-weapon action when the unit has one.
 class CBPatrolTask final: public IPatrolTask {
 public:
 	CBPatrolTask(ITaskModule* mgr, Priority priority,

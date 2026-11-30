@@ -70,6 +70,8 @@ void IReclaimTask::Cancel()
 
 bool IReclaimTask::Execute(CCircuitUnit* unit)
 {
+	// A unit target uses a direct reclaim command. Area requests use the
+	// supplied circle, or a map-covering circle when no radius/position is set.
 	executors.insert(unit);
 
 	CCircuitAI* circuit = manager->GetCircuit();
@@ -95,7 +97,8 @@ bool IReclaimTask::Execute(CCircuitUnit* unit)
 		reclRadius = radius;
 	}
 	TRY_UNIT(circuit, unit,
-		// NOTE: CONTROL_KEY enables special mode that ignores autoreclaimable value
+		// Recoil area reclaim treats CONTROL_KEY as special mode: it can select
+		// features marked non-autoreclaimable and favors metal-bearing features.
 		unit->CmdReclaimInArea(pos, reclRadius, UNIT_COMMAND_OPTION_CONTROL_KEY, frame + FRAMES_PER_SEC * 60);
 	)
 	return true;

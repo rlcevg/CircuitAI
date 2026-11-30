@@ -90,6 +90,7 @@ void CBReclaimTask::AssignTo(CCircuitUnit* unit)
 {
 	IBuilderTask::AssignTo(unit);
 
+	// Start the task timeout while the unit is assigned.
 	lastTouched = manager->GetCircuit()->GetLastFrame();
 }
 
@@ -136,7 +137,7 @@ bool CBReclaimTask::Reevaluate(CCircuitUnit* unit)
 			Resource* metalRes = circuit->GetEconomyManager()->GetMetalRes();
 			for (Feature* feature : features) {
 				AIFloat3 featPos = feature->GetPosition();
-				CTerrainManager::CorrectPosition(featPos);  // Impulsed flying feature
+				CTerrainManager::CorrectPosition(featPos);  // Clamp feature position to the map.
 				if (!terrainMgr->CanReachAtSafe2(unit, featPos, unit->GetCircuitDef()->GetBuildDistance())) {
 					continue;
 				}
@@ -165,6 +166,8 @@ bool CBReclaimTask::Reevaluate(CCircuitUnit* unit)
 
 bool CBReclaimTask::Load(std::istream& is)
 {
+	// Re-register a resolved unit target to prevent another reclaim task from
+	// claiming it. Area reclaim has no target pointer to register.
 	IReclaimTask::Load(is);
 
 	if (target != nullptr) {

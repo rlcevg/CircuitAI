@@ -270,6 +270,10 @@ NSMicroPather::HitFunc CAntiAirTask::GetHitTest() const
 
 void CAntiAirTask::FindTarget()
 {
+	// Consider known, non-hidden enemies whose definition is available. Screen
+	// by threat, movement area, target/no-chase categories and the leader's
+	// air/land/water weapon capability; bind the nearest surviving contact.
+	// Despite the task name the capability checks can admit non-air targets.
 	CCircuitAI* circuit = manager->GetCircuit();
 	CMap* map = circuit->GetMap();
 	CTerrainManager* terrainMgr = circuit->GetTerrainManager();
@@ -356,6 +360,8 @@ void CAntiAirTask::FallbackDisengage()
 
 void CAntiAirTask::ApplyDisengagePath(const CQueryPathSingle* query)
 {
+	// A nonempty result is kept; only paths longer than two nodes are activated.
+	// If no path is found, issue a direct move toward the disengage position.
 	pPath = query->GetPathInfo();
 
 	if (!pPath->path.empty()) {
@@ -378,6 +384,8 @@ void CAntiAirTask::ApplyDisengagePath(const CQueryPathSingle* query)
 
 void CAntiAirTask::ApplyTargetPath(const CQueryPathSingle* query)
 {
+	// A result with world-space waypoints becomes the squad path; otherwise
+	// resume the task's fallback sequence.
 	pPath = query->GetPathInfo();
 
 	if (!pPath->posPath.empty()) {
@@ -389,6 +397,8 @@ void CAntiAirTask::ApplyTargetPath(const CQueryPathSingle* query)
 
 void CAntiAirTask::FallbackSafePos()
 {
+	// Try the military manager's safe-position candidates. If none or the path
+	// fails, guard a reachable commander; otherwise fight toward position.
 	CCircuitAI* circuit = manager->GetCircuit();
 	circuit->GetMilitaryManager()->FillSafePos(leader, urgentPositions);
 	if (urgentPositions.empty()) {
@@ -455,6 +465,8 @@ void CAntiAirTask::Fallback()
 
 void CAntiAirTask::ApplyDamagedPath(const CQueryPathMulti* query)
 {
+	// A successful damage-response route sets DISENGAGE until arrival is
+	// checked by Update. Without a route, issue fallback orders toward base.
 	pPath = query->GetPathInfo();
 
 	if (!pPath->posPath.empty()) {

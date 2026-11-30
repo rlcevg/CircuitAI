@@ -70,6 +70,9 @@ void CScheduler::Release()
 	isRunning = false;
 	gInstanceCount--;
 
+	// All scheduler instances share the workers. The last instance shuts the
+	// pool down; otherwise park workers long enough to discard this instance's
+	// queued work before letting the other instances continue.
 	if (gIsWorkerRunning.load()) {
 		if (gInstanceCount == 0) {
 			gIsWorkerRunning = false;
@@ -131,7 +134,9 @@ void CScheduler::ProcessJobs(int frame)
 	isProcessing = true;
 	lastFrame = frame;
 
-	// Process once tasks
+	// Run due one-shot jobs first, repeating jobs second, then completions from
+	// workers. RemoveJob requests made during these callbacks take effect
+	// after completions run, when it is safe to change the job lists.
 	std::list<OnceTask>::iterator ionce = onceTasks.begin();
 	while (ionce != onceTasks.end()) {
 		if (ionce->frame <= frame) {
@@ -216,6 +221,8 @@ void CScheduler::WorkerThread(int num)
 		TracyPlot("AI Jobs", (int64_t)gWorkTasks.Size());
 		WorkTask container = gWorkTasks.Pop();
 
+		// Work items carry a weak owner: if its scheduler was destroyed, skip
+		// the work. Locking gives this worker a temporary owner while it runs.
 		std::shared_ptr<CScheduler> scheduler = container.scheduler.lock();
 		if (scheduler == nullptr) {
 			continue;

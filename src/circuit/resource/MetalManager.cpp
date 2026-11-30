@@ -142,12 +142,14 @@ void CMetalManager::ParseMetalSpots()
 
 	int mexCount = game->GetRulesParamFloat("mex_count", -1);
 	if (calcMex || (mexCount <= 0)) {
-		// FIXME: Replace metal-map workaround by own grid-spot generator
+		// Derive candidate spots from the resource map when game rules do not
+		// supply them, or when calc_mex explicitly requests recalculation.
 		CMap* map = circuit->GetMap();
 		Resource* metalRes = circuit->GetEconomyManager()->GetMetalRes();
 		F3Vec spotsPos;
 		metalData->AnalyzeMap(circuit, map, metalRes, &circuit->GetGameAttribute()->GetTerrainData(), spotsPos);
-		// NOTE: Ignores spots with income less than ~20% (50/255) of max spot
+		// The engine spot callback is disabled; MakeResourcePoints below uses
+		// its own threshold (25/255 of the initial maximum).
 //		map->GetResourceMapSpotsPositions(metalRes, spotsPos);
 		metalData->MakeResourcePoints(map, metalRes, spotsPos);
 		const unsigned width = map->GetWidth();
@@ -172,7 +174,7 @@ void CMetalManager::ParseMetalSpots()
 		const int zsize = mexDef->GetDef()->GetZSize();
 		for (unsigned i = 0; i < spotsPos.size(); i += inc) {
 			AIFloat3& pos = spotsPos[i];
-			// move position closer to center
+			// Optional position adjustment and snapping are disabled.
 //			pos.x += extrRange;  // xsize * SQUARE_SIZE / 2;
 //			pos.z += extrRange;  // zsize * SQUARE_SIZE / 2;
 //			CTerrainManager::SnapPosition(pos);  // IBuilderTask::SetBuildPos uses CTerrainManager::Pos2BuildPos(cdef, position)
@@ -215,6 +217,11 @@ void CMetalManager::ClusterizeMetal(CCircuitDef* commDef)
 	const CMetalData::Metals& spots = metalData->GetSpots();
 	int nrows = spots.size();
 
+	// Store one distance per pair of spots in the lower half of the matrix.
+	// Start with straight-line X/Z distance. With at most 300 spots, ask Recoil
+	// for an estimate using the commander's movement type for pairs within four
+	// times maxDistance. Use the estimate only if it exceeds 1.4 times the
+	// straight-line distance. Recoil can return the length of a partial route.
 	CRagMatrix<float> distmatrix(nrows);
 	if (nrows <= 300) {
 		MoveData* moveData = commDef->GetDef()->GetMoveData();
@@ -314,6 +321,9 @@ void CMetalManager::MarkAllyMexes(const std::vector<CAllyUnit*>& mexes)
 	}
 	markFrame = circuit->GetLastFrame();
 
+	// Both lists are ordered by unit ID. Walk them together so unchanged mexes
+	// retain their spot, additions close their nearest spot, and removals reopen
+	// theirs. This updates counts incrementally instead of rebuilding them.
 	decltype(markedMexes) prevUnits = std::move(markedMexes);
 	markedMexes.clear();
 	auto first1  = mexes.begin();
@@ -398,6 +408,9 @@ bool CMetalManager::IsSpotValid(int index, const AIFloat3& pos) const
 int CMetalManager::GetSpotToDo(const AIFloat3& pos, CMetalData::PointPredicate& predicate,
 		std::function<CMetalData::ClusterGraph::Node (ShortPath* shortPath)>&& doGoal)
 {
+	// Search the cluster graph using its edge costs, but hide clusters whose
+	// centers are threatened. doGoal runs that search with either the build or
+	// upgrade test; the test fills indices with spots accepted by predicate.
 	int index = FindNearestCluster(pos);
 	if (index < 0 || !(*threatFilter)[index]) {
 		return -1;
@@ -408,6 +421,8 @@ int CMetalManager::GetSpotToDo(const AIFloat3& pos, CMetalData::PointPredicate& 
 	shortPath->addSource(filteredGraph->nodeFromId(index));
 	CMetalData::ClusterGraph::Node target = doGoal(shortPath);
 
+	// In the selected cluster, choose the accepted spot closest to pos by
+	// straight-line X/Z distance. Equal distances keep the first spot found.
 	int result = -1;
 	if (target != lemon::INVALID) {
 		float sqMinDist = std::numeric_limits<float>::max();

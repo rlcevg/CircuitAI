@@ -12,17 +12,21 @@
 
 namespace geom {
 
+// Compare X and Z separately within slack world units; Y is ignored. This is
+// a square tolerance, not a radial distance check.
 static inline bool is_equal_pos(const springai::AIFloat3& posA, const springai::AIFloat3& posB, const float slack = SQUARE_SIZE * 2)
 {
 	return (std::fabs(posA.x - posB.x) <= slack) && (std::fabs(posA.z - posB.z) <= slack);
 }
 
+// Uniform independent X/Z offsets in [-range/2, range/2], not a disk.
 static inline springai::AIFloat3 get_near_pos(const springai::AIFloat3& pos, float range)
 {
 	const springai::AIFloat3 offset((float)rand() / RAND_MAX - 0.5f, 0.f, (float)rand() / RAND_MAX - 0.5f);
 	return pos + offset * range;
 }
 
+// Random angle on the circle of exactly radius, rather than inside the disk.
 static inline springai::AIFloat3 get_radial_pos(const springai::AIFloat3& pos, float radius)
 {
 	const float angle = (float)rand() / RAND_MAX * 2 * M_PI;
@@ -30,6 +34,8 @@ static inline springai::AIFloat3 get_radial_pos(const springai::AIFloat3& pos, f
 	return pos + offset * radius;
 }
 
+// CircuitAI uses -RgtVector as a missing-position sentinel. This only checks
+// its X component; it does not check map bounds, elevation, or finiteness.
 static inline bool is_valid(const springai::AIFloat3& pos)
 {
 	return pos.x != -RgtVector.x;

@@ -12,6 +12,8 @@
 
 namespace circuit {
 
+// Gather compatible units near the base until accumulated attack power reaches
+// maxPower, then transfer them to a newly created attack task.
 class CRallyTask final: public IFighterTask {
 public:
 	CRallyTask(ITaskModule* mgr, float maxPower);

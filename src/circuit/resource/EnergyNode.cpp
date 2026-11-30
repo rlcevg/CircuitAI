@@ -128,6 +128,9 @@ bool CEnergyNode::RemovePylon(ICoreUnit::Id unitId)
 
 void CEnergyNode::CheckConnection()
 {
+	// Start at one metal spot and visit every overlapping pylon/spot reachable
+	// from it. Count reached metal spots separately from all graph vertices:
+	// a cluster can have every mex connected but still contain an isolated pylon.
 	SpotGraph::Node s = *info.mexes.begin();
 	int mexConnected = 0;
 	ExamineNode countMex(info.mexes, mexConnected);
@@ -160,6 +163,8 @@ const CEnergyNode::SPylon& CEnergyNode::GetSourceHead()
 	if (source != lemon::INVALID) {
 		return spotNodes[source];
 	}
+	// The target is an unreached vertex. Among vertices reachable from the
+	// first metal spot, pick the one whose connection range comes closest to it.
 	SpotGraph::Node s = *info.mexes.begin();
 	const AIFloat3& P1 = spotNodes[target].pos;
 	float minDist = P1.distance2D(spotNodes[s].pos) - spotNodes[s].range;

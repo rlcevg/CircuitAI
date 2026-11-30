@@ -12,6 +12,8 @@
 
 namespace circuit {
 
+// Static-assistant repair that reevaluates income, target range and nearby
+// alternatives, and may transfer its assignees to different work.
 class CSRepairTask final: public IRepairTask {
 public:
 	CSRepairTask(ITaskModule* mgr, Priority priority, CAllyUnit* target, int timeout = 0);

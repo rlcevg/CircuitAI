@@ -12,6 +12,8 @@
 
 namespace circuit {
 
+// Block following actions while the unit's weapon is not ready, periodically
+// requesting a landing/rearm pad. Readiness is checked again on each update.
 class CRearmAction final: public IUnitAction {
 public:
 	CRearmAction(CCircuitUnit* owner);

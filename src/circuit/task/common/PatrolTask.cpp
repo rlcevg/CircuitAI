@@ -45,6 +45,7 @@ void IPatrolTask::AssignTo(CCircuitUnit* unit)
 		position = pos;
 	}
 
+	// Restart the timeout when a unit takes the patrol.
 	lastTouched = circuit->GetLastFrame();
 }
 

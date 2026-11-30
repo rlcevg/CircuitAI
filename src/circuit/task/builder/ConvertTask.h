@@ -12,6 +12,9 @@
 
 namespace circuit {
 
+// Builds an energy-to-metal converter. While still unstarted, it cancels when
+// stored energy drops below 55% of storage, avoiding a new converter plan when
+// energy is scarce. Started construction keeps the normal builder behavior.
 class CBConvertTask final: public IBuilderTask {
 public:
 	CBConvertTask(ITaskModule* mgr, Priority priority,

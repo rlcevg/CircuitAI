@@ -331,8 +331,8 @@ void CEconomyManager::InitHandlers()
 				IncPurpose(cdef.GetId());  // avoid reclaiming of multi-purpose old converter/energy
 			}
 
-			// storage
-			// NOTE: have to manually filter spot units, as mex placement rules are re-defined in game and break in-engine validation
+			// Classify storage by capacity. The commented-out mex exclusion below
+			// means metal extractors with sufficient storage are also counted.
 			if ((cdef.GetDef()->GetStorage(metalRes) >= 1000.f)/* && !cdef.IsMex()*/) {
 				if (!isCategoryAssigned) {
 					finishedHandler[cdef.GetId()] = storeFinishedHandler;
@@ -403,6 +403,10 @@ void CEconomyManager::InitHandlers()
 
 void CEconomyManager::ReadConfig(float& outMinEInc)
 {
+	// Read economy policy from the combined setup configuration. Values in
+	// build_delay and energy.factor include times in seconds, converted here to
+	// frames and interpolation slopes. outMinEInc receives energy.min_income
+	// for the caller's initialization; unit names are resolved to definitions.
 	const Json::Value& root = circuit->GetSetupManager()->GetConfig();
 	const std::string& cfgName = circuit->GetSetupManager()->GetConfigName();
 	const Json::Value& econ = root["economy"];
@@ -992,6 +996,10 @@ void CEconomyManager::CorrectResourcePull(float metal, float energy)
 
 bool CEconomyManager::IsEnoughEnergy(IBuilderTask const* task, CCircuitDef const* conDef, float mod) const
 {
+	// First estimate construction time for this constructor. If stored metal
+	// suffices, compare energy needed over that time with energy in storage.
+	// Otherwise split the estimate when stored metal runs out. For the remaining
+	// time, scale credited energy income by metal demand divided by metal income.
 	// FIXME: energy.pull should ignore builders on Wait, as
 	//        actual energy.pull is larger than reported by engine.
 	// NOTE: Doesn't count time to travel and high priority.
@@ -1029,6 +1037,8 @@ IBuilderTask* CEconomyManager::MakeEconomyTasks(const AIFloat3& position, CCircu
 	if (!builderMgr->CanEnqueueTask()) {
 		return nullptr;
 	}
+	// Rate-limit economy task creation per nearest metal cluster so several
+	// builders requesting work together do not repeatedly create the same work.
 	CMetalManager* metalMgr = circuit->GetMetalManager();
 	int index = metalMgr->FindNearestCluster(position);
 	if (index >= 0) {
@@ -1048,6 +1058,10 @@ IBuilderTask* CEconomyManager::MakeEconomyTasks(const AIFloat3& position, CCircu
 
 IBuilderTask* CEconomyManager::UpdateMetalTasks(const AIFloat3& position, CCircuitUnit* unit)
 {
+	// Prefer energy during a stall. Otherwise try upgrading an existing metal
+	// extractor, building on an open metal spot, converting surplus energy to
+	// metal, then reclaiming/resurrecting features, subject to the limits below.
+	// unit is required: its build options and reachability constrain selection.
 	assert(unit != nullptr);
 	ZoneScoped;
 
@@ -1193,6 +1207,12 @@ IBuilderTask* CEconomyManager::UpdateMetalTasks(const AIFloat3& position, CCircu
 
 IBuilderTask* CEconomyManager::UpdateReclaimTasks(const AIFloat3& position, CCircuitUnit* unit, bool isNear)
 {
+	// Search features near position (or all known features when isNear=false).
+	// Pick the nearest safely reachable feature with at least one metal that
+	// can be resurrected or reclaimed, depending on the builder's capability.
+	// Reuse overlapping reclaim first. Resurrection-capable builders can also
+	// reuse or queue resurrection. Otherwise queue reclaim only when there is
+	// no overlapping resurrection task.
 	ZoneScoped;
 
 	CBuilderManager* builderMgr = circuit->GetBuilderManager();
@@ -1282,6 +1302,11 @@ IBuilderTask* CEconomyManager::UpdateReclaimTasks(const AIFloat3& position, CCir
 
 IBuilderTask* CEconomyManager::UpdateEnergyTasks(const AIFloat3& position, CCircuitUnit* unit)
 {
+	// Rank available generator definitions using configured income/count limits,
+	// terrain and current wind. If none qualifies, try a geothermal task. Then
+	// choose a site and priority, raising priority during an energy stall.
+	// unit may be null; if present but unable to build the selected definition,
+	// the new task remains queued even though this function returns nullptr.
 	ZoneScoped;
 
 	CBuilderManager* builderMgr = circuit->GetBuilderManager();
@@ -1417,6 +1442,9 @@ IBuilderTask* CEconomyManager::UpdateEnergyTasks(const AIFloat3& position, CCirc
 
 IBuilderTask* CEconomyManager::UpdateGeoTasks(const AIFloat3& position, CCircuitUnit* unit)
 {
+	// Choose the nearest open, non-allied geothermal spot where the first
+	// available definition fits, then choose an affordable definition there.
+	// The optional unit is not used to filter this selection.
 	ZoneScoped;
 
 	CBuilderManager* builderMgr = circuit->GetBuilderManager();
@@ -1465,6 +1493,12 @@ IBuilderTask* CEconomyManager::UpdateGeoTasks(const AIFloat3& position, CCircuit
 
 IBuilderTask* CEconomyManager::UpdateFactoryTasks(const AIFloat3& position, CCircuitUnit* unit)
 {
+	// Check air pads and (unless switching) assistants before proposing a new
+	// factory. Avoid duplicating queued factory work and check resource levels.
+	// For ordinary construction, screen the proposed location for terrain and
+	// threat. If a builder was supplied, also check that it can safely get
+	// within build range. The builder task checks the exact footprint later.
+	// The immediate-start (plop) path bypasses this planning location check.
 	ZoneScoped;
 
 	CBuilderManager* builderMgr = circuit->GetBuilderManager();
@@ -1757,6 +1791,9 @@ IBuilderTask* CEconomyManager::CheckMobileAssistRequired(const AIFloat3& positio
 
 void CEconomyManager::StartFactoryJob()
 {
+	// Switch to periodic planning once a factory exists, a factory task is
+	// queued, or UpdateFactoryTasks returns work such as an air pad. Otherwise
+	// retry initial planning on the next call.
 	CFactoryManager* factoryMgr = circuit->GetFactoryManager();
 	if ((factoryMgr->GetFactoryCount() == 0) && circuit->GetBuilderManager()->GetTasks(IBuilderTask::BuildType::FACTORY).empty()) {
 		CCircuitUnit* comm = circuit->GetSetupManager()->GetCommander();
@@ -1810,6 +1847,9 @@ void CEconomyManager::StartFactoryJob()
 
 CBFactoryTask* CEconomyManager::PickNextFactory(const AIFloat3& position, bool isStart)
 {
+	// Ask the factory policy for a definition and obtain a representative unit
+	// the factory can produce. Its terrain requirements guide placement. Keep
+	// the task detached while UpdateFactoryTasks evaluates whether to queue it.
 	CFactoryManager* factoryMgr = circuit->GetFactoryManager();
 	CCircuitDef* facDef = factoryMgr->GetFactoryToBuild(position, isStart);
 	if (facDef == nullptr) {
@@ -1844,6 +1884,9 @@ void CEconomyManager::AddMorphee(CCircuitUnit* unit)
 
 void CEconomyManager::UpdateMorph()
 {
+	// Morph is the game-specific unit upgrade. Only start one eligible upgrade
+	// per call when the economy is sufficiently strong; player-controlled or
+	// heavily damaged units remain in the set for a later check.
 	ZoneScoped;
 
 	if (morphees.empty()) {
@@ -1892,6 +1935,9 @@ void CEconomyManager::DelFactoryInfo(CCircuitUnit* unit)
 
 bool CEconomyManager::CheckAirpadRequired(const AIFloat3& position, CCircuitUnit* unit, IBuilderTask*& outTask)
 {
+	// Return true only when a pad task was queued in outTask. Compare the air
+	// force count with a threshold based on existing pads and queued factories,
+	// then choose a buildable pad and a safe location near a haven or base.
 	outTask = nullptr;
 
 	CBuilderManager* builderMgr = circuit->GetBuilderManager();
@@ -1948,6 +1994,10 @@ bool CEconomyManager::CheckAirpadRequired(const AIFloat3& position, CCircuitUnit
 
 bool CEconomyManager::CheckAssistRequired(const AIFloat3& position, CCircuitUnit* unit, IBuilderTask*& outTask)
 {
+	// A true result means an assistant is needed or queued, not necessarily
+	// that outTask is non-null: missing definitions or insufficient resources
+	// also stop factory planning here. Energy shortfall may queue energy work.
+	// unit, when provided, constrains the location's safe reachability.
 	outTask = nullptr;
 
 	CBuilderManager* builderMgr = circuit->GetBuilderManager();
@@ -2034,6 +2084,8 @@ float CEconomyManager::GetStorage(Resource* res)
 	return economy->GetStorage(res) - HIDDEN_STORAGE;
 }
 
+// Smooth the last INCOME_SAMPLES observations; metal includes received
+// resources and energy incorporates the game-provided overdrive adjustments.
 void CEconomyManager::UpdateResourceIncome()
 {
 	float oddEnergyIncome = circuit->GetTeam()->GetRulesParamFloat("OD_energyIncome", 0.f);

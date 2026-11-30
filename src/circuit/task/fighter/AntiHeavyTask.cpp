@@ -120,7 +120,7 @@ void CAntiHeavyTask::Update()
 	++updCount;
 
 	/*
-	 * Drop task if no enemy heavy exists
+	 * Periodically drop the task if tracked heavy-role enemy cost is below 1.
 	 */
 	if (updCount % 32 == 1) {
 		if (manager->GetCircuit()->GetEnemyManager()->GetEnemyCost(ROLE_TYPE(HEAVY)) < 1.f) {
@@ -280,6 +280,10 @@ void CAntiHeavyTask::OnUnitDamaged(CCircuitUnit* unit, CEnemyInfo* attacker)
 
 bool CAntiHeavyTask::FindTarget()
 {
+	// Filter known heavy/commander contacts by local threat, movement area and
+	// the leader's target and weapon capabilities. A nearby candidate becomes
+	// the target; eligible distant positions are collected for a path query.
+	// Return true if either kind of candidate exists, not only for a target.
 	CCircuitAI* circuit = manager->GetCircuit();
 	CMap* map = circuit->GetMap();
 	CTerrainManager* terrainMgr = circuit->GetTerrainManager();
@@ -346,6 +350,8 @@ bool CAntiHeavyTask::FindTarget()
 
 void CAntiHeavyTask::ApplyTargetPath(const CQueryPathMulti* query)
 {
+	// The worker selected a route to one of the candidate positions. Retain its
+	// endpoint and give the path to the squad, or try the safe-position fallback.
 	pPath = query->GetPathInfo();
 
 	if (!pPath->posPath.empty()) {
@@ -370,6 +376,9 @@ void CAntiHeavyTask::FallbackTargetEmpty()
 
 void CAntiHeavyTask::FallbackAttackSafe()
 {
+	// Try positions of attack/defend squads, then static defences, then base;
+	// if base pathing fails, guard a reachable commander or fight toward base.
+	// Mines skip the squad/static-position searches and head toward base first.
 	if (leader->GetCircuitDef()->IsRoleMine()) {
 		FallbackBasePos();
 		return;

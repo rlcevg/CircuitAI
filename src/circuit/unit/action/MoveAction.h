@@ -12,6 +12,8 @@
 
 namespace circuit {
 
+// Follow the current path using move orders. Updates are throttled and may
+// queue a later waypoint; movement orders are refreshed as the unit advances.
 class CMoveAction final: public ITravelAction {
 public:
 	CMoveAction(CCircuitUnit* owner, int squareSize, float speed = NO_SPEED_LIMIT);

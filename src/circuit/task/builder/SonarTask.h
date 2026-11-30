@@ -12,6 +12,7 @@
 
 namespace circuit {
 
+// Sonar construction with the duplicate-sensor checks shared by ISensorTask.
 class CBSonarTask final: public ISensorTask {
 public:
 	CBSonarTask(ITaskModule* mgr, Priority priority,

@@ -245,6 +245,11 @@ void CRaidTask::OnUnitIdle(CCircuitUnit* unit)
 
 bool CRaidTask::FindTarget()
 {
+	// Release the previous target, then screen contacts for reachability,
+	// mapped threat, speed and weapon compatibility. A contact is urgent when
+	// the leader is within base defence range and allied defence influence at
+	// the contact exceeds INFL_EPS. Use an immediate target if selected, or
+	// keep candidate positions for path selection. Either result returns true.
 	CCircuitAI* circuit = manager->GetCircuit();
 	CMap* map = circuit->GetMap();
 	CTerrainManager* terrainMgr = circuit->GetTerrainManager();
@@ -387,6 +392,8 @@ bool CRaidTask::FindTarget()
 
 void CRaidTask::ApplyTargetPath(const CQueryPathMulti* query)
 {
+	// Follow selected waypoints and remember the endpoint; a failed query falls
+	// back to scouting or a safer location.
 	pPath = query->GetPathInfo();
 
 	if (!pPath->posPath.empty()) {
@@ -430,6 +437,8 @@ void CRaidTask::FallbackRaid()
 
 void CRaidTask::ApplyRaidPath(const CQueryPathSingle* query)
 {
+	// Activate routes with more than two grid nodes; otherwise put active
+	// travel actions into WAIT and send stop orders to those units.
 	pPath = query->GetPathInfo();
 
 	if (pPath->path.size() > 2) {

@@ -15,6 +15,9 @@
 
 namespace circuit {
 
+// A fighter task that coordinates multiple units as one squad. The leader's
+// position and movement area guide pathing; members are also grouped by weapon
+// range so formation and attack code can position different ranges separately.
 class ISquadTask: public IFighterTask {
 protected:
 	ISquadTask(ITaskModule* mgr, FightType type, float powerMod);
@@ -24,6 +27,9 @@ public:
 	virtual void AssignTo(CCircuitUnit* unit) override;
 	virtual void RemoveAssignee(CCircuitUnit* unit) override;
 
+	// Transfer the other squad's members into this squad and share the leader's
+	// current travel path/state with non-support members. The caller handles
+	// the other task's subsequent lifecycle.
 	virtual void Merge(ISquadTask* task);
 
 	const std::map<float, std::set<CCircuitUnit*>>& GetRangeUnits() const { return rangeUnits; }
@@ -38,6 +44,8 @@ private:
 	ISquadTask* CheckMergeTask();
 
 protected:
+	// Look for a compatible squad that can be reached safely enough to merge;
+	// nullptr means no suitable merge was selected.
 	ISquadTask* GetMergeTask();
 	bool IsMustRegroup();
 	void ActivePath(float speed = NO_SPEED_LIMIT);
@@ -49,13 +57,14 @@ protected:
 	float highestRange;
 	float lowestSpeed;
 	float highestSpeed;
-	// NOTE: Using unit instead of area directly may save from processing UpdateAreaUsers
-	CCircuitUnit* leader;  // slowest, weakest unit, true leader
+	// Prefer a non-support unit in the most restricted reachable area as leader.
+	// Keeping the unit also lets callers use its current area and position.
+	CCircuitUnit* leader;
 	springai::AIFloat3 groupPos;
 	springai::AIFloat3 prevGroupPos;
 	std::shared_ptr<CPathInfo> pPath;
 
-	std::map<float, std::set<CCircuitUnit*>> rangeUnits;
+	std::map<float, std::set<CCircuitUnit*>> rangeUnits;  // keyed by minimum weapon range
 
 	int groupFrame;
 	int attackFrame;

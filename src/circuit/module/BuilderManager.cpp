@@ -134,9 +134,10 @@ void CBuilderManager::InitHandlers()
 		}
 	};
 	auto workerIdleHandler = [this](CCircuitUnit* unit) {
-		// FIXME: Avoid instant task reassignment, its only valid on build order fail.
-		//        Can cause idle builder, but Watchdog should catch it eventually.
-		//        Unfortunately can't use EVENT_COMMAND_FINISHED because there is no unique commandId like unitId
+		// Ignore idle events in the assignment frame. IdleTask looks for new
+		// work, while Watchdog checks executing workers for lost commands.
+		// Recoil reports -1 as commandId for regular commands, so
+		// COMMAND_FINISHED cannot identify an individual order.
 		if (this->circuit->GetLastFrame() > unit->GetTaskFrame()/* + FRAMES_PER_SEC*/) {
 			unit->GetTask()->OnUnitIdle(unit);
 		}
@@ -317,6 +318,10 @@ void CBuilderManager::InitHandlers()
 
 void CBuilderManager::ReadConfig()
 {
+	// Read builder policy and per-definition build chains from the combined
+	// setup configuration. Unknown chain categories/units are logged and
+	// skipped. Each hub list stores conditional follow-up tasks; direction
+	// offsets are converted into local coordinates for later facing rotation.
 	const Json::Value& root = circuit->GetSetupManager()->GetConfig();
 	const std::string& cfgName = circuit->GetSetupManager()->GetConfigName();
 
@@ -477,6 +482,9 @@ void CBuilderManager::Init()
 
 int CBuilderManager::UnitCreated(CCircuitUnit* unit, CCircuitUnit* builder)
 {
+	// Match a new unfinished unit to its builder's current construction task.
+	// With no builder, or a player-controlled builder, handle the structure's
+	// terrain footprint directly where applicable.
 	auto search = createdHandler.find(unit->GetCircuitDef()->GetId());
 	if (search != createdHandler.end()) {
 		search->second(unit, builder);
@@ -485,7 +493,7 @@ int CBuilderManager::UnitCreated(CCircuitUnit* unit, CCircuitUnit* builder)
 	CTerrainManager* terrainMgr = circuit->GetTerrainManager();
 	if (builder == nullptr) {
 		if (!unit->GetCircuitDef()->IsMobile() && !terrainMgr->ResignAllyBuilding(unit)) {
-			// enemy unit captured
+			// No builder was supplied; this can be a captured or transferred building.
 			const AIFloat3& pos = unit->GetPos(circuit->GetLastFrame());
 			terrainMgr->AddBlocker(unit->GetCircuitDef(), pos, unit->GetUnit()->GetBuildingFacing(), true);
 		}
@@ -497,7 +505,7 @@ int CBuilderManager::UnitCreated(CCircuitUnit* unit, CCircuitUnit* builder)
 		return 0; //signaling: OK
 	} else if (task->GetType() != IUnitTask::Type::BUILDER) {
 		if ((task->GetType() == IUnitTask::Type::PLAYER) && !unit->GetCircuitDef()->IsMobile()) {
-			// payer resurrected building
+			// A player-controlled builder may have resurrected this building.
 			const AIFloat3& pos = unit->GetPos(circuit->GetLastFrame());
 			terrainMgr->AddBlocker(unit->GetCircuitDef(), pos, unit->GetUnit()->GetBuildingFacing(), true);
 		}
@@ -506,10 +514,9 @@ int CBuilderManager::UnitCreated(CCircuitUnit* unit, CCircuitUnit* builder)
 
 	IBuilderTask* taskB = static_cast<IBuilderTask*>(task);
 	if (unit->GetUnit()->IsBeingBuilt()) {
-		// NOTE: Try to cope with wrong event order, when different units created within same task.
-		//       Real example: unit starts building, but hlt kills structure right away. UnitDestroyed invoked and new task assigned to unit.
-		//       But for some engine-bugged reason unit is not idle and retries same building. UnitCreated invoked for new task with wrong target.
-		//       Next workaround unfortunately doesn't mark bugged building on blocking map.
+		// A delayed creation can arrive after the builder has changed tasks.
+		// Only bind a matching definition and site to a task with no target yet.
+		// Otherwise reassign the builder to reclaim it without adding a blocker.
 		if ((taskB->GetTarget() == nullptr) && (taskB->GetBuildDef() != nullptr) &&
 			(*taskB->GetBuildDef() == *unit->GetCircuitDef()) && taskB->IsEqualBuildPos(unit))
 		{
@@ -734,6 +741,8 @@ IBuilderTask* CBuilderManager::Enqueue(const TaskB::SBuildTask& ti)
 		} break;
 	}
 
+	// Only active tasks enter builder selection and timed updates. Notify the
+	// script when either kind is created.
 	if (ti.isActive) {
 		buildTasks[static_cast<IBuilderTask::BT>(ti.type)].insert(task);
 		buildTasksCount++;
@@ -780,12 +789,15 @@ CRetreatTask* CBuilderManager::EnqueueRetreat()
 
 void CBuilderManager::AssignTask(CCircuitUnit* unit, IUnitTask* task)
 {
+	// Explicit assignment starts the task before notifying the builder script.
 	ITaskModule::AssignTask(unit, task);
 	static_cast<CBuilderScript*>(script)->TaskAssigned(unit);
 }
 
 void CBuilderManager::AssignTask(CCircuitUnit* unit)
 {
+	// Notify the script after selection, even if the unit stays idle. IdleTask
+	// calls Start on the unit's current task after this method returns.
 	ITaskModule::AssignTask(unit);
 	static_cast<CBuilderScript*>(script)->TaskAssigned(unit);
 }
@@ -937,6 +949,11 @@ bool CBuilderManager::CanUpGeo(CCircuitDef* cdef) const
 
 IUnitTask* CBuilderManager::DefaultMakeTask(CCircuitUnit* unit)
 {
+	// Try nearby combat first. Otherwise use the previous completed cost map to
+	// compare work locations while starting a fresh map for the next decision.
+	// A cost map estimates path cost under this unit's movement and threat rules.
+	// The selected policy differs for configured commanders, base-assigned
+	// builders and ordinary builders; each can also return no task.
 	const int frame = circuit->GetLastFrame();
 	const AIFloat3& pos = unit->GetPos(frame);
 
@@ -950,6 +967,8 @@ IUnitTask* CBuilderManager::DefaultMakeTask(CCircuitUnit* unit)
 
 	const auto it = costQueries.find(unit);
 	std::shared_ptr<IPathQuery> query = (it == costQueries.end()) ? nullptr : it->second;
+	// When called from IdleTask, returning nullptr leaves assignment for a later
+	// idle update. This call does not block the game thread for the cost map.
 	if ((query != nullptr) && (query->GetState() != IPathQuery::State::READY)) {  // not ready
 		return nullptr;
 	}
@@ -961,11 +980,14 @@ IUnitTask* CBuilderManager::DefaultMakeTask(CCircuitUnit* unit)
 	pathfinder->RunQuery(circuit->GetScheduler().get(), q);
 
 	if (query == nullptr) {
+		// The first request has no previous result to select work from yet.
 		return Enqueue(TaskB::Wait(FRAMES_PER_SEC));  // 1st run
 	}
 
 	std::shared_ptr<CQueryCostMap> pQuery = std::static_pointer_cast<CQueryCostMap>(query);
 
+	// A configured commander may use tighter work radii in danger or peace;
+	// ordinary base-assigned builders use the energizer policy instead.
 	if (cdef->IsRoleComm() && (circuit->GetFactoryManager()->GetFactoryCount() > 0)) {  // hide commander?
 		CEnemyManager* enemyMgr = circuit->GetEnemyManager();
 		const CSetupManager::SCommInfo::SHide* hide = circuit->GetSetupManager()->GetHide(cdef);
@@ -997,6 +1019,10 @@ IUnitTask* CBuilderManager::DefaultMakeTask(CCircuitUnit* unit)
 
 IBuilderTask* CBuilderManager::MakeEnergizerTask(CCircuitUnit* unit, const CQueryCostMap* query)
 {
+	// Builders with the base attribute ("energizers") prefer work near base. The
+	// ordered prioTasks list determines which types are considered first; within
+	// the first type with a candidate, distance and task priority choose one.
+	// query is the previously completed cost map for this builder.
 	CThreatMap* threatMap = circuit->GetThreatMap();
 	threatMap->SetThreatType(unit);
 	const IBuilderTask* task = nullptr;
@@ -1023,6 +1049,7 @@ IBuilderTask* CBuilderManager::MakeEnergizerTask(CCircuitUnit* unit, const CQuer
 	const float maxSqBaseDist = pos.SqDistance2D(basePos);
 	float metric = std::numeric_limits<float>::max();
 
+	// Each pair gives a task type and a squared distance threshold in world units.
 	constexpr std::array<std::pair<IBuilderTask::BuildType, float>, (int)IBuilderTask::BuildType::_SIZE_> prioTasks = {
 		std::make_pair(IBuilderTask::BuildType::ENERGY, SQUARE(10000.f)),
 		std::make_pair(IBuilderTask::BuildType::STORE, SQUARE(10000.f)),
@@ -1134,6 +1161,11 @@ IBuilderTask* CBuilderManager::MakeEnergizerTask(CCircuitUnit* unit, const CQuer
 
 IBuilderTask* CBuilderManager::MakeCommTask(CCircuitUnit* unit, const CQueryCostMap* query, float sqMaxBaseRange)
 {
+	// Use the task site, or the commander position if the task has none.
+	// sqMaxBaseRange limits squared X/Z distance from base to the nearest metal
+	// cluster's center. Use the chosen position itself if no cluster exists.
+	// NOW priority skips this limit.
+	// Its task-type weights also depend on position and metal/energy income.
 	CThreatMap* threatMap = circuit->GetThreatMap();
 	threatMap->SetThreatType(unit);
 	const IBuilderTask* task = nullptr;
@@ -1164,7 +1196,8 @@ IBuilderTask* CBuilderManager::MakeCommTask(CCircuitUnit* unit, const CQueryCost
 	const AIFloat3& basePos = circuit->GetSetupManager()->GetBasePos();
 	float metric = std::numeric_limits<float>::max();
 
-	// Help early economy by weights
+	// Lower weights make a task more attractive in the distance-based metric.
+	// These ratios bias energy, extraction, defence and sensors differently.
 	const float toBaseDist = pos.distance2D(circuit->GetSetupManager()->GetBasePos());
 	const float toCenterDist = pos.distance2D(terrainMgr->GetTerrainCenter());  // circuit->GetEnemyManager()->GetEnemyPos()
 	const float baseDivEnemy = toBaseDist / toCenterDist;
@@ -1274,6 +1307,11 @@ IBuilderTask* CBuilderManager::MakeCommTask(CCircuitUnit* unit, const CQueryCost
 
 IBuilderTask* CBuilderManager::MakeBuilderTask(CCircuitUnit* unit, const CQueryCostMap* query)
 {
+	// Give mobile assistance a chance first, then add economy requests to the
+	// common pool. Search all assignable tasks using the completed cost map:
+	// reject inappropriate work during a resource stall, screen reachability
+	// and danger, then favor lower travel cost and higher priority. If no task
+	// qualifies, an idle builder may create fallback work.
 	CThreatMap* threatMap = circuit->GetThreatMap();
 	threatMap->SetThreatType(unit);
 	const IBuilderTask* task = nullptr;
@@ -1364,6 +1402,8 @@ IBuilderTask* CBuilderManager::MakeBuilderTask(CCircuitUnit* unit, const CQueryC
 
 			distCost = std::max(distCost, COST_BASE);
 
+			// Higher priority reduces the cost metric quadratically, so a more
+			// distant urgent task can outrank a nearby low-priority one.
 			float weight = (static_cast<float>(candidate->GetPriority()) + 1.0f);
 			weight = 1.0f / SQUARE(weight);
 			bool valid = distCost * weight < metric;
@@ -1401,6 +1441,9 @@ IBuilderTask* CBuilderManager::MakeBuilderTask(CCircuitUnit* unit, const CQueryC
 
 IBuilderTask* CBuilderManager::CreateBuilderTask(const AIFloat3& position, CCircuitUnit* unit)
 {
+	// In an allied zone, patrol rather than plan a build. Otherwise return an
+	// energy task if available. Reclaim planning is also attempted, but its
+	// returned task is not used here; then try a big gun, guard, or patrol.
 	CTerrainManager* terrainMgr = circuit->GetTerrainManager();
 	if (terrainMgr->IsZoneAlly(position)) {
 		return EnqueueB(TaskB::Patrol(IBuilderTask::Priority::LOW, position, FRAMES_PER_SEC * 10));
@@ -1503,6 +1546,10 @@ void CBuilderManager::RemoveBuildList(CCircuitUnit* unit, int hiddenDefs)
 
 void CBuilderManager::Watchdog()
 {
+	// Check workers in EXECUTE for missing commands or signs of stalling and
+	// report suspected failures to their current task. Then look for untracked
+	// unfinished structures to repair or reclaim based on remaining build time
+	// and structure type.
 	ZoneScopedN(__PRETTY_FUNCTION__);
 
 	CEconomyManager* economyMgr = circuit->GetEconomyManager();
@@ -1563,6 +1610,10 @@ void CBuilderManager::Watchdog()
 
 void CBuilderManager::UpdateAreaUsers()
 {
+	// Terrain changes can replace movement areas. Rebuild builder counts by
+	// area and definition. Cancel plans with a fixed site and no target when
+	// IsBuilderInArea finds no capable builder that can reach build range.
+	// nullptr is the area key used here for units without a ground movement area.
 	CTerrainManager* terrainMgr = circuit->GetTerrainManager();
 	buildAreas.clear();
 	for (auto mtId : workerMobileTypes) {
@@ -1595,6 +1646,9 @@ void CBuilderManager::UpdateAreaUsers()
 
 void CBuilderManager::Load(std::istream& is)
 {
+	// The stream is grouped by BuildType in the same order Save writes it.
+	// Reconstruct the appropriate task subtype, read its state, add it to the
+	// manager's active/update lists, and abort a task that fails validation.
 	/*
 	 * Restore data
 	 */
@@ -1687,6 +1741,9 @@ void CBuilderManager::Load(std::istream& is)
 
 void CBuilderManager::Save(std::ostream& os) const
 {
+	// Write active selectable tasks grouped by BuildType. Pylon tasks are omitted
+	// because their link cannot currently be restored; detached chains and
+	// special service tasks are not in these buildTasks sets.
 	/*
 	 * Save tasks
 	 */
