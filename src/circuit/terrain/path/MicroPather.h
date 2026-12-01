@@ -140,7 +140,7 @@ namespace NSMicroPather {
 			int myIndex;  // Slot in the open min-heap while inOpen is set.
 			int x2, y2, index2;  // Padded X/Y. index2 is valid only for interior cells.
 			float costFromStart;	// accumulated cost; cost-map search uses a separate travel cost
-			float totalCost;		// queue priority (typically known cost plus heuristic)
+			float totalCost;		// queue priority (typically known cost plus heuristic); stored to save some math
 			PathNode* parent;		// the parent is used to reconstruct the path
 
 			// Binary tree, where the 'state' is what is being compared.
@@ -208,8 +208,8 @@ namespace NSMicroPather {
 			 * Construct a pather for the given pathfinder and grid dimensions.
 			 *
 			 * @param pf		Pathfinder used for coordinate conversion.
-			 * @param sizeX		Width of the map.
-			 * @param sizeY		Height of the map.
+			 * @param sizeX		Width of the unbordered path grid.
+			 * @param sizeY		Height of the unbordered path grid.
 			 */
 			CMicroPather(const circuit::CPathFinder& pf, int sizeX, int sizeY);
 			~CMicroPather();
@@ -228,8 +228,8 @@ namespace NSMicroPather {
 			// Should not be called unless there is danger for frame overflow (16bit atm)
 			void Reset();
 
-			// Legacy accessor: checksum is initialized to zero and is not updated
-			// by the active search methods, so it cannot compare their paths.
+			// The original Solve() path checksum helped compare routes while debugging.
+			// The active search methods leave it at its initial value of zero.
 			unsigned Checksum() const { return checksum; }
 
 			const float* canMoveArray;

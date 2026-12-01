@@ -6,7 +6,7 @@
 
 | File | Contents and connections |
 | --- | --- |
-| [Scheduler.h](Scheduler.h) | Declares initialization and release hooks, one-shot and repeating jobs, and worker submission (`RunJob` and front-of-queue `RunPriorityJob` used by tactical maps). `RunJobAt` takes an absolute simulation frame. `RunJobAfter` and the first `RunJobEvery` deadline are relative to the last processed frame, initially zero. A repeat schedules its next run from the frame in which it actually ran. |
+| [Scheduler.h](Scheduler.h) | Declares initialization and release hooks, one-shot and repeating jobs, and worker submission (`RunParallelJob` and front-of-queue `RunPriorityJob` used by tactical maps). `RunJobAt` takes an absolute simulation frame. `RunJobAfter` and the first `RunJobEvery` deadline are relative to the last processed frame, initially zero. A repeat schedules its next run from the frame in which it actually ran. |
 | [Scheduler.cpp](Scheduler.cpp) | Runs due one-shot and repeating jobs, drains worker completions, then applies deferred `RemoveJob` requests for timed jobs. Also starts the shared worker pool, removes a departing instance's pending work, calls `asThreadCleanup()` when worker threads exit, and joins the workers when the last instance releases. Uses the [multi-producer queue](../util/MultiQueue.h). |
 | [SchedulerJob.h](SchedulerJob.h) | Implements callable wrappers for the main and worker interfaces. A worker can return a main-thread completion. The path variants hold weak references to [queries](../terrain/path/PathQuery.h), so expired queries skip their queued work or completion. |
 

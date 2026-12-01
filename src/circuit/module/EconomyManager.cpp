@@ -331,8 +331,10 @@ void CEconomyManager::InitHandlers()
 				IncPurpose(cdef.GetId());  // avoid reclaiming of multi-purpose old converter/energy
 			}
 
-			// Classify storage by capacity. The commented-out mex exclusion below
-			// means metal extractors with sufficient storage are also counted.
+			// Classify the remaining buildings by storage capacity. Extractors
+			// exit above so they get separate, metal-spot-aware placement. The
+			// game can redefine extractor placement, so the engine placement
+			// check alone cannot identify buildings tied to metal spots.
 			if ((cdef.GetDef()->GetStorage(metalRes) >= 1000.f)/* && !cdef.IsMex()*/) {
 				if (!isCategoryAssigned) {
 					finishedHandler[cdef.GetId()] = storeFinishedHandler;
@@ -1246,7 +1248,8 @@ IBuilderTask* CEconomyManager::UpdateReclaimTasks(const AIFloat3& position, CCir
 	float minSqDist = std::numeric_limits<float>::max();
 	for (Feature* feature : features) {
 		AIFloat3 featPos = feature->GetPosition();
-		CTerrainManager::CorrectPosition(featPos);  // Impulsed flying feature
+		// Physics can send a feature such as a wreck past the map edge.
+		CTerrainManager::CorrectPosition(featPos);
 		if (!terrainMgr->CanReachAtSafe2(unit, featPos, unit->GetCircuitDef()->GetBuildDistance())) {
 			continue;
 		}

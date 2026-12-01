@@ -136,8 +136,8 @@ bool CBMexUpTask::Execute(CCircuitUnit* unit)
 		}
 	}
 	if ((oldMex != nullptr) && !circuit->GetBuilderManager()->IsReclaimUnit(oldMex)) {
-		// Reserve the old extractor against other reclaim tasks. On idle, release
-		// that reservation and retry the build-site search.
+		// Reserve the old extractor so other reclaim tasks skip it. The
+		// builder's next idle event drops the reservation and retries placement.
 		state = State::ENGAGE;
 		reclaimMex = oldMex;
 		circuit->GetBuilderManager()->RegisterReclaim(reclaimMex);

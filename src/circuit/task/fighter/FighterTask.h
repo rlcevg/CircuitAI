@@ -46,7 +46,7 @@ public:
 
 	float GetAttackPower() const { return attackPower; }
 	CEnemyInfo* GetTarget() const { return target; }
-	void ClearTarget() { target = nullptr; }  // Called while the enemy is being destroyed.
+	void ClearTarget() { target = nullptr; }  // Only for ~CEnemyInfo
 
 	const std::set<CCircuitUnit*>& GetShields() const { return shields; }
 
@@ -68,7 +68,8 @@ protected:
 
 	int attackFrame;
 
-private:  // SetTarget maintains the enemy-to-task binding used for invalidation.
+private:  // NOTE: Never assign directly, use SetTarget() to avoid access to a dead target:
+	//       it maintains the enemy-to-task binding used for invalidation.
 	CEnemyInfo* target;
 
 #ifdef DEBUG_VIS

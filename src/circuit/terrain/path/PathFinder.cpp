@@ -55,8 +55,10 @@ CPathFinder::CPathFinder(CTerrainData* terrainData, int numThreads)
 	squareSize   = terrainData->convertStoP;
 	pathMapXSize = terrainData->sectorXSize;
 	pathMapYSize = terrainData->sectorZSize;
-	moveMapXSize = pathMapXSize + 2;  // one blocked border cell on each side
-	moveMapYSize = pathMapYSize + 2;  // one blocked border cell on each side
+	// The blocked border lets MicroPather use fixed neighbor offsets for real
+	// edge cells. A step outside the path grid hits a blocked cell.
+	moveMapXSize = pathMapXSize + 2;
+	moveMapYSize = pathMapYSize + 2;
 
 	micropathers.reserve(numThreads);
 	for (int i = 0; i < numThreads; ++i) {
@@ -802,7 +804,7 @@ void CPathFinder::FindBestPath(IPathQuery* query, NSMicroPather::CMicroPather* m
 			}
 		}
 		if (isWithGoal) {
-			endNodes.push_back(MoveXY2MoveNode(x, y));  // Add the target cell without calling hitTest.
+			endNodes.push_back(MoveXY2MoveNode(x, y));  // Add the target cell without hitTest, in case it rejected the radius nodes.
 		}
 	}
 	for (void* node : nodeTargets) {

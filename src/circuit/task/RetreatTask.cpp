@@ -257,7 +257,8 @@ void CRetreatTask::OnUnitIdle(CCircuitUnit* unit)
 		if (/*cdef->GetDef()->IsAbleToAssist() || */cdef->IsAbleToRepair()) {
 			AIFloat3 pos = unitPos;
 			if (unit->GetUnit()->IsCloaked()) {
-				pos += AIFloat3(SQUARE_SIZE * 2, 0, SQUARE_SIZE * 2);  // short patrol offset
+				// Keep the patrol close so the cloaked builder can still assist.
+				pos += AIFloat3(SQUARE_SIZE * 2, 0, SQUARE_SIZE * 2);
 				CTerrainManager::CorrectPosition(pos);
 			} else {
 				const float size = SQUARE_SIZE * 16;

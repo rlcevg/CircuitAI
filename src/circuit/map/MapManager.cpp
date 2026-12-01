@@ -240,12 +240,20 @@ void CMapManager::DelFakeEnemy(CEnemyFake* enemy)
 
 bool CMapManager::IsInLOS(const AIFloat3& pos) const
 {
-	// Convert world-space x and z separately to sensor-grid coordinates;
-	// each flattened row has the corresponding sensor map width.
+	// Sensor maps are downsampled: one cell spans (1 << mip level) map squares,
+	// see Mod->GetLosMipLevel() and Mod->GetRadarMipLevel(), so the *ResConv
+	// values are SQUARE_SIZE << mip level. Convert world-space x and z to cell
+	// coordinates separately, then index as z * width + x using that sensor
+	// map's width. Its bottom-right cell is at width * height - 1.
+	// Recoil uses the same mip level for sonar and radar (see
+	// rts/Sim/Misc/LosHandler.cpp).
 
-	// FIXME: @see rts/Sim/Objects/SolidObject.cpp CSolidObject::UpdatePhysicalState
-	//        for proper "underwater" implementation
-	if (pos.y < -SQUARE_SIZE * 5) {  // This approximation requires sonar below the cutoff.
+	// This lookup assumes Mod->GetRequireSonarUnderWater() is true and uses a
+	// fixed depth cutoff. Recoil checks the option and the unit's underwater
+	// state in LosHandler.cpp.
+	// FIXME: See CSolidObject::UpdatePhysicalState in
+	// rts/Sim/Objects/SolidObject.cpp for the underwater-state calculation.
+	if (pos.y < -SQUARE_SIZE * 5) {
 		const int x = (int)pos.x / radarResConv;
 		const int z = (int)pos.z / radarResConv;
 		if (sonarMap[z * radarWidth + x] <= 0) {
@@ -258,6 +266,8 @@ bool CMapManager::IsInLOS(const AIFloat3& pos) const
 	return losMap[z * losWidth + x] > 0;
 }
 
+// Position-based radar lookups are disabled. Enemy radar events supply
+// contact state, and the radar bitmap is not refreshed.
 //bool CMapManager::IsInRadar(const AIFloat3& pos) const
 //{
 //	// convert from world coordinates to radarmap coordinates

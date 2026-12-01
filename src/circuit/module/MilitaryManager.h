@@ -227,7 +227,9 @@ private:
 
 	struct SScoutPoint {
 		int spotNum;  // Index of the next spot to consider within the cluster.
-		int scouted;  // Selection counter; also seeded and reset for priority.
+		// Count completed or exhausted spot scans to break score ties.
+		// Seed and reset the counter to adjust scouting priority.
+		int scouted;
 		int score;
 		int enemyNum;
 		IUnitTask* task;

@@ -525,7 +525,8 @@ CCircuitDef::CCircuitDef(CCircuitAI* circuit, UnitDef* def, std::unordered_set<I
 		//        but game can make custom weapons and commands and there's no way to tell that it's
 		//        secondary manually fired weapon. @see ZK's Krow
 		if (hasDGun && wd->IsManualFire() && (reloadTime < bestDGunReload)) {
-			// The former commander-specific exclusion is disabled; select the
+			// NOTE: The commented-out check disabled the commander's D-gun, because
+			// there was no usage for it at the time. It is inactive, so select the
 			// eligible manual-fire mount with the shortest reload.
 //			if (customParams.find("manualfire") == customParams.end()) {
 				bestDGunReload = reloadTime;

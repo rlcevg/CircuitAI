@@ -22,8 +22,10 @@ public:
 	CMap(const struct SSkirmishAICallback* clb, springai::Map* m);
 	~CMap();
 
-	// Empty output vectors are sized from the engine. Nonempty vectors retain
-	// their size and receive at most that many entries.
+	// For the five grids below, the direct callbacks fill caller-owned
+	// vectors in place and avoid the generated Map methods' temporary
+	// arrays and returned vector allocations. An empty vector is sized
+	// from the engine. A nonempty vector keeps its size and limits the copy.
 	void GetHeightMap(FloatVec& outHeightMap) const;
 	void GetSlopeMap(FloatVec& outSlopeMap) const;
 
@@ -54,8 +56,9 @@ public:
 	float GetTidalStrength() const { return map->GetTidalStrength(); }
 
 	float GetExtractorRadius(springai::Resource* resource) { return map->GetExtractorRadius(resource); }
-	// Replace spots when the callback reports complete triples. X and Z are
-	// world coordinates. Y is the estimated extractor yield used to compare spots.
+	// Leave spots unchanged if the float count is not divisible by three.
+	// Otherwise replace them with X/Z world coordinates and the estimated
+	// extractor yield in Y, used to compare spots.
 	void GetResourceMapSpotsPositions(springai::Resource* resource, F3Vec& spots) const;
 	void GetResourceMap(springai::Resource* resource, ShortVec& metalMap) const;
 	float GetMaxResource(springai::Resource* resource) { return map->GetMaxResource(resource); }

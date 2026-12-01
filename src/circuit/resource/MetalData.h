@@ -96,6 +96,7 @@ public:
 	const ClusterGraph& GetClusterGraph() const { return clusterGraph; }
 	const ClusterCostMap& GetClusterEdgeCosts() const { return clusterEdgeCosts; }
 
+	// Hierarchical clustering with the complete-link metric.
 	// Merge spot groups while their complete-link distance is <= maxDistance:
 	// that distance is the largest pairwise distance between groups. distmatrix
 	// supplies pairwise costs and is modified during clustering. This also

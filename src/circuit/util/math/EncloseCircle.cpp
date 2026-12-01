@@ -25,6 +25,7 @@ CEncloseCircle::~CEncloseCircle()
 {
 }
 
+// Initially: no boundary points known
 void CEncloseCircle::MakeCircle(const std::vector<AIFloat3>& points)
 {
 	assert(!points.empty());

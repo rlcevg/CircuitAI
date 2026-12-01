@@ -42,7 +42,8 @@ protected:
 		int2 b1, b2;  // b - blocker rect
 		int2 s1, s2;  // s - structure rect
 	};
-	// @param offset to South facing
+	// offset uses south-facing coordinates. Without a placement size override,
+	// unit footprints default to GetXSize() / 2 by GetZSize() / 2 placement cells.
 	BlockRects Init(const int2& offset, const int2& bsize, const int2& ssize);
 
 	// TODO: South, East, North, West masks for performance?

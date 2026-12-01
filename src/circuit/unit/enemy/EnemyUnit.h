@@ -21,7 +21,8 @@ namespace circuit {
 
 class IFighterTask;
 
-// Copyable snapshot used by map and enemy-group updates. A contact may have
+// Data-only structure, easy to copy (double buffer): a snapshot used by map
+// and enemy-group updates. A contact may have
 // no known definition when detected only by radar, so cdef can be null.
 // LOS means line of sight; RADAR and LOS flags describe current contact,
 // while pos can retain the last observation after contact is lost.
@@ -247,8 +248,9 @@ private:
 	CEnemyUnit* data;
 };
 
-// Estimated contact with no live unit handle, used when weapon fire suggests
-// an unseen attacker. timeout is an absolute simulation frame.
+// Per-AllyTeam fake "ghost" enemy: an estimated contact with no live unit
+// handle, used when weapon fire suggests an unseen attacker. timeout is an
+// absolute simulation frame.
 class CEnemyFake final: public CEnemyUnit {
 public:
 	CEnemyFake(const CEnemyInfo& that) = delete;

@@ -115,8 +115,9 @@ void CBFactoryTask::FindBuildSite(CCircuitUnit* builder, const AIFloat3& pos, fl
 			return false;
 		}
 
-		// Check a second footprint in front of the proposed factory. If it
-		// fails, the caller tries other facings.
+		// Check whether a second factory footprint fits in front of the
+		// proposed site to screen the terrain at the exit. If the first
+		// facing fails, try its opposite before the two perpendicular facings.
 		AIFloat3 posOffset = bp;
 		switch (facing) {
 			default:

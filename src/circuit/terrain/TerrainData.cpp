@@ -37,8 +37,9 @@ using namespace circuit;
 using namespace springai;
 
 #define AREA_UPDATE_RATE	(FRAMES_PER_SEC * 10)
-// Local copies of Recoil's private water-damage thresholds in MoveDefHandler.cpp.
-// The current classification below does not use these thresholds.
+// FIXME: Expose Recoil's private water-damage thresholds to the AI.
+// These copies come from rts/Sim/MoveTypes/MoveDefHandler.cpp. The active
+// classification below uses neither threshold.
 #define MAX_ALLOWED_WATER_DAMAGE_GMM	1e3f
 #define MAX_ALLOWED_WATER_DAMAGE_HMM	1e4f
 
@@ -105,9 +106,11 @@ void CTerrainData::Init(CCircuitAI* circuit)
 	float waterDamage = map->GetWaterDamage();  // scaled by (UNIT_SLOWUPDATE_RATE / GAME_SPEED)
 	std::string waterText = "  Water Damage: " + utils::float_to_string(waterDamage/*, "%-.*G"*/);
 	// @see rts/Sim/MoveTypes/MoveDefHandler.cpp
-	// CircuitAI conservatively treats any damage or configured harmful water
-	// as both harmful and void for terrain classification; this is not the
-	// engine's threshold-based movement rule.
+	// In CircuitAI, any positive water damage or configured harmful water
+	// sets both flags, including the hover exclusion. At or above
+	// MAX_ALLOWED_WATER_DAMAGE_GMM, Recoil sets the ground water speed
+	// multiplier to zero. At or above MAX_ALLOWED_WATER_DAMAGE_HMM,
+	// it disables hover movement on water.
 	if ((waterDamage > 0) || circuit->GetSetupManager()->IsWaterHarmful()) {
 		waterIsHarmful = true;
 		waterText += " (This map's water is harmful to land units";

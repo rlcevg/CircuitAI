@@ -75,6 +75,8 @@ public:
 	const MaskName& GetMasks() const { return masks; }
 
 private:
+	// Init reserves the full registration limit to avoid rehashing as names
+	// are added. Keep the table unchanged while GetMaskNames iterates it.
 	MaskName masks;
 
 	Type firstUnused = 0;

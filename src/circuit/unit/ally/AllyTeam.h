@@ -110,8 +110,9 @@ public:
 	// Match a suspected shooter whose type is in unitDefIds. Use radius to
 	// choose candidate cells near enemyPos, then search cells from startPos to
 	// startPos + dir * (length - radius). In the second search, test a fixed
-	// box around each candidate against the forward ray. Returns the first
-	// matching contact as a borrowed pointer, or null if none matches.
+	// box around each candidate against the full forward ray. The segment
+	// length limits cell selection only. Return the first matching contact
+	// as a borrowed pointer, or null if none matches.
 	CEnemyUnit* GetEnemyOrFakeIn(const springai::AIFloat3& startPos, const springai::AIFloat3& dir, float length,
 			const springai::AIFloat3& enemyPos, float radius, const std::set<CCircuitDef::Id>& unitDefIds);
 

@@ -1211,7 +1211,9 @@ void CMicroPather::MakeCostMap(void* startNode, float maxThreat, std::vector<flo
 		#endif
 
 		float nodeCostFromStart = node->totalCost;  // replacing costFromStart by totalCost as there's no heuristic
-		float travelNumFromStart = node->costFromStart;  // separate output cost, not geometric distance
+		// Preserve the output cost separately from the queue's cost. It still
+		// includes threat and charges the base movement cost for low penalties.
+		float travelNumFromStart = node->costFromStart;
 		costMap[node->index2] = travelNumFromStart;
 
 		for (int i = 0; i < 8; ++i) {
@@ -1327,8 +1329,10 @@ size_t CMicroPather::RefinePath(IndexVec& path)
 		return true;
 	};
 
+	// The path starts at the start cell and ends at the reached cell, which
+	// can be the same node. The former limit of 10 candidate waypoints is disabled.
 	int l = 1;
-	int r = /*std::min<int>(*/path.size() - 1/*, 10)*/;  // path may contain a single node when start equals end
+	int r = /*std::min<int>(*/path.size() - 1/*, 10)*/;
 
 	while (l <= r) {
 		int m = (l + r) / 2;  // floor

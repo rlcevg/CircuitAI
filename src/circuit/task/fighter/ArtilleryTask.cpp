@@ -172,6 +172,7 @@ CEnemyInfo* CArtilleryTask::FindTarget(CCircuitUnit* unit, const AIFloat3& pos)
 
 	const CCircuitAI::EnemyInfos& enemies = circuit->GetEnemyInfos();
 	if (isPosSafe) {
+		// Трубка 15, прицел 120, бац, бац …и мимо!
 		float maxThreat = .0f;
 		CEnemyInfo* bestTarget = nullptr;
 		CEnemyInfo* mediumTarget = nullptr;

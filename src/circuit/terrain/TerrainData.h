@@ -59,8 +59,10 @@ struct SAreaSector {
 
 	SSector* S;  // always valid
 	SArea* area;
-	// Lazy caches populated by CTerrainManager's closest/alternative-sector
-	// searches. Cached results can be null if no suitable sector is found.
+	// CTerrainManager::GetAlternativeSector fills these caches on demand.
+	// The mobile search finds a sector usable by another movement type. A null
+	// mobile type denotes a flyer and returns the source sector directly. The
+	// immobile cache can use a null key, and either cache can hold a null result.
 	std::map<SMobileType*, SAreaSector*> sectorAlternativeM;
 	std::map<SImmobileType*, SSector*> sectorAlternativeI;
 };
@@ -79,7 +81,7 @@ struct SArea {
 	SMobileType* mobileType;
 	std::map<int, SAreaSector*> sector;         // key = sector index, a list of all sectors belonging to it
 	std::map<int, SAreaSector*> sectorClosest;  // key = sector indexes not in "sector", indicates the sector belonging to this map-area with the closest distance
-	// sectorClosest is a lazy cache filled by CTerrainManager::GetClosestSector.
+	// Use CTerrainManager::GetClosestSector to populate and read this lazy cache.
 	float percentOfMap;  // 0-100
 };
 
@@ -105,7 +107,8 @@ struct SMobileType {
 	bool typeUsable;  // Should units of this type be used on this map
 	std::vector<SAreaSector> sector;  // Each MoveType has it's own sector list, GlobalTerrainMap->GetSectorIndex() gives an index
 	std::vector<SArea> area;  // Each MoveType has it's own MapArea list
-	SArea* areaLargest;  // Largest recorded area, even if areaUsable is false.
+	// Largest recorded area, even if areaUsable is false. Null if none was retained.
+	SArea* areaLargest;
 
 	float maxSlope;      // = MoveData*->maxSlope
 	float maxElevation;  // = -ud->minWaterDepth
@@ -219,8 +222,8 @@ public:
 
 // >>> RAI's GlobalTerrainMap ---- BEGIN
 	// Convert world position to a row-major sector index. Caller must ensure
-	// position is in bounds; a valid flattened index alone is not a full X/Z
-	// bounds check.
+	// position is in bounds. IsSectorValid() checks only the flattened index,
+	// which is not a full X/Z bounds check.
 	int GetSectorIndex(const springai::AIFloat3& position) const {
 		return sectorXSize * (int(position.z) / convertStoP) + int(position.x) / convertStoP;
 	}
@@ -235,8 +238,8 @@ public:
 	std::map<int, SMobileType::Id> udMobileType;    // key = ud->id, Used to find a TerrainMapMobileType for a unit
 	std::map<int, SImmobileType::Id> udImmobileType;  // key = ud->id, Used to find a TerrainMapImmobileType for a unit
 
-	bool waterIsHarmful;  // CircuitAI's harmful-water classification.
-	bool waterIsAVoid;    // CircuitAI also excludes hover movement in this case.
+	bool waterIsHarmful;  // Water damage (e.g. lava or acid) or a harmful-water setting.
+	bool waterIsAVoid;    // Excludes hover movement too (e.g. on space maps).
 
 	static int convertStoP;  // Sector to Position: times this value for conversion, divide for the reverse
 

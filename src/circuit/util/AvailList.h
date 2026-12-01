@@ -21,8 +21,8 @@ namespace circuit {
 // Keeps a scored catalog of unit definitions and a separate available subset.
 // T is caller-defined information stored with each candidate; S scores a
 // definition and can fill that information. Definition pointers are borrowed.
-// For example, a manager can catalog factory options once, then mark the
-// options of newly available builders active and ask for the best match.
+// A manager can give higher-tech options higher scores, then activate options
+// as builders become available and ask for the best eligible match.
 template <typename T, typename S = std::function<float (CCircuitDef*, T&)>>
 class CAvailList final {
 public:

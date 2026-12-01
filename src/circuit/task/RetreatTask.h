@@ -54,7 +54,7 @@ private:
 	void ApplyCostMap(const CQueryCostMap* query, CCircuitUnit* newRep);
 
 	CCircuitUnit* repairer;
-	std::shared_ptr<IPathQuery> costQuery;  // Async cost map for choosing a repairer.
+	std::shared_ptr<IPathQuery> costQuery;  // owner; async cost map for choosing a repairer
 };
 
 } // namespace circuit

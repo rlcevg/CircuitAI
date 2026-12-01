@@ -76,8 +76,8 @@ void IRepairTask::RemoveAssignee(CCircuitUnit* unit)
 
 void IRepairTask::Start(CCircuitUnit* unit)
 {
-	// A task without a target searches for one; finding it only records the
-	// target here. The mobile/static derived Start methods continue execution.
+	// If no target ID is set, find a unit to assist and record its ID and metal
+	// cost. The mobile and static Start methods continue execution.
 	if (targetId == -1) {
 		CAllyUnit* repTarget = FindUnitToAssist(unit);
 		if (repTarget == nullptr) {

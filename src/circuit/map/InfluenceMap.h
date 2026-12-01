@@ -41,8 +41,8 @@ public:
 	~CInfluenceMap();
 
 	void ReadConfig();
-	// Start rebuilding the inactive grid. A worker paints known enemies, then a
-	// game-thread job adds friendly units and publishes the completed grid.
+	// Start rebuilding the inactive grid. A worker paints the hostile contact
+	// snapshot. A game-thread job adds friendly units and publishes the grid.
 	void EnqueueUpdate();
 	bool IsUpdating() const { return isUpdating; }
 
@@ -94,8 +94,9 @@ private:
 
 //	float vulnMax;
 
-	// The worker fills enemy influence in the inactive buffer; the game job
-	// adds friendly influence and publishes it after computing the difference.
+	// Double buffer for threading. The worker fills enemy influence in the
+	// inactive buffer; the game job adds friendly influence and publishes it
+	// after computing the difference.
 	SInfluenceData inflData0, inflData1;
 	std::atomic<SInfluenceData*> pInflData;
 	float* drawEnemyInfl;

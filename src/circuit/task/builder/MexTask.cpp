@@ -143,7 +143,10 @@ bool CBMexTask::Reevaluate(CCircuitUnit* unit)
 	if (circuit->IsAllyAware()) {
 		auto closeTask = [this, circuit]() {
 			circuit->GetEconomyManager()->SetOpenMexSpot(spotId, true);
-			spotId = 0;  // Cancel can reopen index 0 when no target exists.
+			// The intent was to stop Cancel from reopening the original spot.
+			// With no target and a valid build position, Cancel accepts 0 and
+			// reopens spot 0 in both the metal and economy managers.
+			spotId = 0;
 			manager->AbortTask(this);
 			return false;
 		};

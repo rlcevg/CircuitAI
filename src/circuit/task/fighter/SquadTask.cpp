@@ -198,11 +198,11 @@ ISquadTask* ISquadTask::CheckMergeTask()
 		const AIFloat3& tp = candy->GetLeaderPos(frame);
 		const AIFloat3& taskPos = geom::is_valid(tp) ? tp : pos;
 
-		if (!terrainMgr->CanMoveToPos(area, taskPos)) {  // screen by reachable terrain area
+		if (!terrainMgr->CanMoveToPos(area, taskPos)) {  // screen by reachable terrain area, so a path should exist
 			continue;
 		}
 
-		if (!query->IsSafeLine(pos, taskPos)) {  // screen the direct line for threat
+		if (!query->IsSafeLine(pos, taskPos)) {  // screen the direct line for threat (safe passage)
 			continue;
 		}
 

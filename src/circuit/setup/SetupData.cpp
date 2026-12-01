@@ -59,6 +59,8 @@ void CSetupData::ParseSetupScript(CCircuitAI* circuit, const char* setupScript)
 //			start = section[0].second;
 //		}
 		// Parse each key with a short regex and scan its value up to the semicolon.
+		// If trailing whitespace remains after the last option, the missing
+		// key match ends the loop through the break below.
 		while (start != end) {
 			std::smatch section;
 			std::regex patternOption("(\\w+)=", std::regex::ECMAScript | std::regex::icase);

@@ -10,7 +10,7 @@ AngelScript (`2.39.0 WIP`) compiles and runs `.as` policy scripts for CircuitAI'
 | --- | --- |
 | [include/angelscript.h](include/angelscript.h) | Public C++ API header (on the include path via [CMakeLists.txt](../../../CMakeLists.txt)). |
 | [source](source) | Compiler, bytecode VM, and platform calling conventions. Recoil's recursive glob compiles all `.cpp` files under `#ifdef` guards; `CMakeLists.txt` explicitly adds `as_callfunc_x64_msvc_asm.asm` (non-ARM64 MSVC) and `as_callfunc_arm64_xcode.S` (Apple ARM64). |
-| [jit/as_jit.h](jit/as_jit.h) | `asCJITCompiler` declaration (`JIT_NO_SCRIPT_CALLS` and related flags). Platform emitters under [platform/angelscript/jit](../../../platform/angelscript/jit) compile only when `CIRCUIT_AS_JIT` is enabled. |
+| [jit/as_jit.h](jit/as_jit.h) | `asCJITCompiler` declaration (`JIT_NO_SCRIPT_CALLS` and related flags). `CIRCUIT_AS_JIT` enables the optional JIT, whose [machine-code emitters](../../../platform/angelscript/jit) target x86 and x86-64. |
 | [add_on](add_on) | Bundled extensions; all `.cpp` files (including `autowrapper/generator/generateheader.cpp`) are collected by Recoil's recursive `src/` glob. |
 
 ## Add-ons used by CircuitAI

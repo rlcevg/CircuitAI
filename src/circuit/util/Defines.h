@@ -40,7 +40,8 @@ template<typename T> static inline constexpr T SQUARE(T x) { return x * x; }
 #define DIV0_SLACK			1e-6f
 
 // Build-facing values rotate a building on the X/Z plane. UNIT_NO_FACING
-// passes the engine's unspecified-facing sentinel instead of a direction.
+// passes the engine's unspecified-facing sentinel, UNIT_COMMAND_BUILD_NO_FACING,
+// instead of a direction.
 #define UNIT_NO_FACING		-1
 // z++
 #define UNIT_FACING_SOUTH	0

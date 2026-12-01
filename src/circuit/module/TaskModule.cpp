@@ -139,6 +139,7 @@ void ITaskModule::Update()
 			task->ClearRelease();  // delete task;
 		} else {
 			// lastTouched == -1 or a nonpositive timeout disables expiration.
+			// NOTE: IFighterTask's timeout defaults to 0.
 			int frame = task->GetLastTouched();
 			int timeout = task->GetTimeout();
 			if ((frame != -1) && (timeout > 0) && (lastFrame - frame >= timeout)) {

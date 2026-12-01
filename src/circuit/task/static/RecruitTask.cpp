@@ -132,6 +132,7 @@ void CRecruitTask::Cancel()
 	CCircuitAI* circuit = manager->GetCircuit();
 	CUnitAPI* unitAPI = circuit->GetUnitAPI();
 	for (CCircuitUnit* unit : units) {
+		// Clear the build queue.
 		// Collect build command IDs. ALT removes by command ID rather than tag;
 		// CONTROL selects a factory's build queue rather than its unit orders.
 		int cmdSize = unitAPI->GetCMDQueueSize(unit->GetId());

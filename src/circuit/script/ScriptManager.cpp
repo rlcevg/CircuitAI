@@ -222,7 +222,8 @@ asIScriptFunction* CScriptManager::GetFunc(asIScriptModule* mod, const char* dec
 {
 	asIScriptFunction* func = mod->GetFunctionByDecl(decl);
 	if (func == nullptr) {
-		// Log missing optional hooks too so script authors can check declarations.
+		// Log every missing declaration so script authors can check it. Each
+		// caller decides whether the hook is required.
 		circuit->LOG("Script: '%s' not found!", decl);
 	}
 	return func;

@@ -28,6 +28,7 @@ void CQueryCostMap::InitQuery(const AIFloat3& startPos, float maxThreat)
 
 void CQueryCostMap::Prepare()
 {
+	// TODO: Cache to avoid memory allocations.
 	// resize initializes newly added entries only; reusing a same-sized query
 	// does not reset prior values to -1 before the next search.
 	costMap.resize(pathfinder.GetPathMapXSize() * pathfinder.GetPathMapYSize(), -1.f);

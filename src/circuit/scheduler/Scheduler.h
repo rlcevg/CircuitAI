@@ -60,8 +60,9 @@ public:
 				std::placeholders::_1, std::placeholders::_2, std::forward<_Args>(__args)...));
 	}
 
-	// Run once in the one-shot pass at or after frame. A due job added during
-	// that pass can run in the same ProcessJobs call.
+	// Run once at or after the absolute simulation frame. The default of 0
+	// makes the job due immediately. A due job can run in the current one-shot
+	// pass if it is still active. Otherwise it waits for the next pass.
 	void RunJobAt(const std::shared_ptr<IMainJob>& task, int frame = 0) {
 		onceTasks.push_back({task, frame});
 	}
@@ -73,7 +74,7 @@ public:
 
 	// The first run is due at the last processed frame plus frameOffset.
 	// Each subsequent run is due frameInterval frames after the actual run.
-	// ProcessJobs runs each repeat at most once per call.
+	// ProcessJobs runs each repeat at most once per call and skips missed runs.
 	void RunJobEvery(const std::shared_ptr<IMainJob>& task, int frameInterval = FRAMES_PER_SEC, int frameOffset = 0) {
 		repeatTasks.push_back({task, frameInterval, lastFrame - frameInterval + frameOffset});
 	}

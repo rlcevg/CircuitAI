@@ -49,8 +49,8 @@ public:
 	// Drain the queue while holding the lock, including during each callback.
 	// The callback must not call back into this queue.
 	void PopAndProcessAll(ProcessFunction process);
-	// Evaluate condition under the lock. Removed elements are replaced with the
-	// back element, so the order of remaining items may change.
+	// Evaluate condition under the lock and remove items for which it returns
+	// true. Replacing them with the back item can change the remaining order.
 	// Removing the last slot currently leaves an invalid iterator in the loop.
 	void RemoveAllIf(ConditionFunction condition);
 	// Clearing does not wake waiting consumers or shut the queue down.

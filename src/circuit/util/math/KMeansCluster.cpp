@@ -77,7 +77,8 @@ void CKMeansCluster::Iteration(const std::vector<AIFloat3>& positions, int newK)
 		newMeans[meanIndex] += positions[i] / num;
 	}
 
-	// Replace zero means, including a nonempty cluster whose average is zero.
+	// Replace zero means (empty clusters, but also a nonempty cluster whose
+	// average is zero) with the fallback mean position.
 	for (int i = 0; i < newK; i++) {
 		if (newMeans[i] == ZeroVector) {
 			newMeans[i] = newMeansPosition;

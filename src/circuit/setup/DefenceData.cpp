@@ -127,8 +127,9 @@ CDefenceData::SDefPoint* CDefenceData::GetDefPoint(const AIFloat3& pos, float de
 //	}
 //	return nullptr;
 
-	// Scan the nearest metal cluster's points directly. The first point's
-	// distance stays the comparison threshold throughout the loop.
+	// Scan the nearest metal cluster's points directly. This overload leaves
+	// the spatial index unused, so choke points outside the cluster lists
+	// are excluded. The first point's distance stays the comparison threshold.
 	int index = metalManager->FindNearestCluster(pos);
 	if (index < 0) {
 		return nullptr;

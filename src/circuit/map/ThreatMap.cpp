@@ -404,7 +404,11 @@ void CThreatMap::AddEnemyAir(const float threat, float* drawAirThreat,
 
 			const int index = z * width + x;
 			const float heat = threat * (1.0f - 0.5f * sqrtf(sum) / range);
-			// Contributions from different contacts accumulate in the same cell.
+			// Accumulate contributions from different contacts. MicroPather expects
+			// nonnegative cost terms (see CMicroPather::SetMapData) and a positive
+			// total node cost. Movement supplies that cost in safe cells, where
+			// threat starts at THREAT_BASE (zero). Subtracting contributions
+			// could introduce negative values through floating-point drift.
 			drawAirThreat[index] += heat;
 		}
 	}

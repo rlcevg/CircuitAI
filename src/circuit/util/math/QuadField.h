@@ -19,8 +19,9 @@ class CEnemyUnit;
 class CEnemyFake;
 struct QuadFieldQuery;
 
-// Reuses up to three result vectors per element type. Vectors can grow as
-// needed. Return a vector to the cache before reserving it again.
+// Reuses three result vectors per element type to avoid allocating storage
+// on each query once the vectors are large enough. Exhausting these slots
+// triggers an assertion. Return each vector to make its slot available again.
 template<typename T>
 class QueryVectorCache {
 public:
@@ -120,9 +121,10 @@ public:
 	 */
 	void GetAllyUnits(QuadFieldQuery& qfq, const AIFloat3& pos, float radius);
 	/**
-	 * Filters candidates by cached unit position and the sum of query and unit
-	 * radii. spherical selects 3D distance; otherwise Y is ignored. Equality
-	 * at the radius boundary is excluded.
+	 * Test cached unit positions against the query radius plus each unit's
+	 * model radius from its definition.
+	 * spherical selects a sphere in 3D. Otherwise use a vertical cylinder
+	 * and ignore Y. Exclude units exactly on the distance boundary.
 	 */
 	void GetAllyUnitsExact(QuadFieldQuery& qfq, const AIFloat3& pos, float radius, bool spherical = true);
 	/**
@@ -137,9 +139,10 @@ public:
 	 */
 	void GetEnemyUnits(QuadFieldQuery& qfq, const AIFloat3& pos, float radius);
 	/**
-	 * Filters candidates by cached enemy position and the sum of query and unit
-	 * radii. spherical selects 3D distance; otherwise Y is ignored. Equality
-	 * at the radius boundary is excluded.
+	 * Test cached enemy positions against the query radius plus each contact's
+	 * model radius. Contacts with no known definition use a radius of 1.
+	 * spherical selects a sphere in 3D. Otherwise use a vertical cylinder
+	 * and ignore Y. Exclude units exactly on the distance boundary.
 	 */
 	void GetEnemyUnitsExact(QuadFieldQuery& qfq, const AIFloat3& pos, float radius, bool spherical = true);
 	/**

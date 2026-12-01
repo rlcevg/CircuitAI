@@ -87,8 +87,9 @@ using SectorPosition = int2;  // AreaData sector's resolution
 class CChokePoint final {
 public:
 	using Id = int;
-	// The middle node uses the midpoint index of the clustered frontier;
-	// end nodes use its first and last tiles.
+	// The middle node uses the midpoint index of the clustered frontier. The
+	// end nodes use its first and last tiles. The constructor retains a disabled
+	// lake-related adjustment that would move the middle toward a local peak.
 	enum node {end1, middle, end2, node_count};
 
 	CChokePoint(const CGridAnalyzer& ta, Id idx, const CArea* area1, const CArea* area2, const std::deque<TilePosition>& geometry);
@@ -106,7 +107,8 @@ public:
 	bool IsSmall() const { return size < 300.f; }
 
 private:
-	// Returns the world position of one of the three frontier nodes.
+	// Returns the world position of one of the three nodes, each taken from a
+	// tile of the chokepoint's frontier geometry.
 	const springai::AIFloat3& GetPos(node n) const { assert(n < node_count); return nodes[n]; }
 
 	const Id id;
@@ -208,12 +210,17 @@ public:
 	CTile& operator=(const CTile&) = delete;
 	~CTile() {}
 
-	// The active loader marks only the grid's unwalkable tiles; expanding
-	// them to their eight neighbors is an inactive alternative.
+	// The active loader marks only the grid's unwalkable tiles. An inactive
+	// alternative marks their eight neighbors too. The port's Marine example
+	// describes expanding obstacles to avoid routing through thin passages.
+	// Among tiles with GetAltitude() > 0, walkable ones are terrain tiles and
+	// the others are lake tiles.
 	bool IsWalkable() const { return areaId != 0; }
 
-	// Scaled distance from a sea-side tile or the map border, computed from
-	// tile-coordinate distances. Sea tiles have altitude zero.
+	// Clearance is the rounded Euclidean distance between tile centers, in
+	// units of 1/ALTITUDE_SCALE of a tile (1/8 tile). Sea-side tiles and
+	// virtual tiles just outside the map serve as distance origins. Sea
+	// tiles have altitude zero. Terrain and lake tiles have positive altitude.
 	CArea::Altitude GetAltitude() const { return altitude; }
 
 	// Sea-Tiles are unwalkable Tiles that have their Altitude() equal to 0.
@@ -248,9 +255,11 @@ private:
 
 class CSector {  // NxN CTile
 public:
-	// Aggregates the nonzero tile area IDs in this sector. Zero means none;
-	// a single distinct ID is retained; differing IDs produce -1. The tile
-	// count per sector comes from the configured grid dimensions.
+	// Aggregates the nonzero tile area IDs in this sector. Zero means none.
+	// A single distinct ID is retained, including a negative ID for a tiny
+	// area. Differing IDs produce -1, which is reserved for mixed sectors.
+	// A default-size terrain sector contains 4 x 4 slope-map tiles. The
+	// sector size, and therefore this ratio, depends on the map dimensions.
 	CArea::Id GetAreaId() const { return areaId; }
 
 	// Minimum altitude among the sector's constituent tiles.

@@ -182,8 +182,9 @@ void IBuilderTask::Start(CCircuitUnit* unit)
 
 void IBuilderTask::Update()
 {
-	// Call Execute for builders whose travel action ended, then reevaluate
-	// the next assignee in round-robin order. Stop if Execute returns false.
+	// Call Execute for builders whose travel action ended. Stop if it returns
+	// false. Then reevaluate one assignee in round-robin order to spread
+	// per-unit path and economy checks across updates.
 	decltype(traveled) tmpTraveled = traveled;
 	for (CCircuitUnit* unit : tmpTraveled) {
 		if (!Execute(unit)) {
@@ -321,7 +322,7 @@ void IBuilderTask::OnUnitIdle(CCircuitUnit* unit)
 	// buildFails belongs to the task, so callbacks from its builders share the
 	// retry count. Retry twice, then remove the reporting builder; after the
 	// limit, abort only if no target exists and mark the site blocked.
-	if (++buildFails <= 2) {  // Retry when a builder becomes idle before completion.
+	if (++buildFails <= 2) {  // Workaround: the engine can randomly disregard orders.
 		Execute(unit);
 	} else if (buildFails <= TASK_RETRIES) {
 		RemoveAssignee(unit);
@@ -438,8 +439,11 @@ bool IBuilderTask::IsEqualBuildPos(CCircuitUnit* unit) const
 {
 	AIFloat3 pos = unit->GetPos(manager->GetCircuit()->GetLastFrame());
 	pos += unit->GetCircuitDef()->GetMidPosOffset(unit->GetUnit()->GetBuildingFacing());
-	// Apply the facing-adjusted offset to the engine's unit midpoint, then
-	// compare with buildPos using two map squares of slack on each horizontal axis.
+	// Apply the unit definition's midposoffset, adjusted for facing, to the
+	// engine midpoint. Compare with buildPos within two map squares on each
+	// horizontal axis. The factoryship.lua replication fix (9a65cf5a) widened
+	// this tolerance after a mismatch attributed to collisionVolumeOffsets.
+	// The skirmish AI callback does not expose those offsets.
 	return geom::is_equal_pos(pos, buildPos, SQUARE_SIZE * 2);
 }
 

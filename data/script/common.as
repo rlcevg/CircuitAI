@@ -28,8 +28,11 @@ SCategoryInfo InitCategories()
 // This table describes the expected game data, not a query of its current IDs.
 SArmorInfo InitArmordef()
 {
-	// Keep these names in sync with the game armor definitions. Sort them
-	// before assigning IDs, and reserve index zero for "default".
+	// NOTE: Keep these names in sync with the game's armor definitions. The list
+	//       is intentionally unsorted, as in bar.sdd/gamedata/armordefs.lua.
+	//       Sorting it and then inserting "default" at index zero replicates the
+	//       engine's string<=>int assignment, so the list itself must not
+	//       include the "default" keyword.
 	array<string> armors = {
 		"commanders",
 		"scavboss",

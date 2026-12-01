@@ -134,10 +134,12 @@ void CBuilderManager::InitHandlers()
 		}
 	};
 	auto workerIdleHandler = [this](CCircuitUnit* unit) {
-		// Ignore idle events in the assignment frame. IdleTask looks for new
-		// work, while Watchdog checks executing workers for lost commands.
-		// Recoil reports -1 as commandId for regular commands, so
-		// COMMAND_FINISHED cannot identify an individual order.
+		// FIXME: Avoid instant task reassignment, it's only valid when a build
+		// order fails. Idle events in the assignment frame are ignored, which
+		// can leave a builder idle, but Watchdog should catch it eventually by
+		// checking executing workers for lost commands. Unfortunately
+		// EVENT_COMMAND_FINISHED can't be used instead: Recoil reports -1 as
+		// commandId for regular commands, so there is no unique ID per order.
 		if (this->circuit->GetLastFrame() > unit->GetTaskFrame()/* + FRAMES_PER_SEC*/) {
 			unit->GetTask()->OnUnitIdle(unit);
 		}
@@ -514,9 +516,14 @@ int CBuilderManager::UnitCreated(CCircuitUnit* unit, CCircuitUnit* builder)
 
 	IBuilderTask* taskB = static_cast<IBuilderTask*>(task);
 	if (unit->GetUnit()->IsBeingBuilt()) {
-		// A delayed creation can arrive after the builder has changed tasks.
+		// A creation event can reach a builder after it has changed tasks.
+		// In the original example, an enemy turret (HLT) destroyed the structure
+		// and UnitDestroyed triggered reassignment. The engine kept the builder
+		// on the old order, so it retried the same building. The new task then
+		// received UnitCreated for the wrong target.
 		// Only bind a matching definition and site to a task with no target yet.
-		// Otherwise reassign the builder to reclaim it without adding a blocker.
+		// Otherwise reassign the builder to reclaim the unexpected structure.
+		// This workaround leaves that structure unmarked on the blocking map.
 		if ((taskB->GetTarget() == nullptr) && (taskB->GetBuildDef() != nullptr) &&
 			(*taskB->GetBuildDef() == *unit->GetCircuitDef()) && taskB->IsEqualBuildPos(unit))
 		{
@@ -1196,6 +1203,7 @@ IBuilderTask* CBuilderManager::MakeCommTask(CCircuitUnit* unit, const CQueryCost
 	const AIFloat3& basePos = circuit->GetSetupManager()->GetBasePos();
 	float metric = std::numeric_limits<float>::max();
 
+	// Help the early economy by weighting tasks.
 	// Lower weights make a task more attractive in the distance-based metric.
 	// These ratios bias energy, extraction, defence and sensors differently.
 	const float toBaseDist = pos.distance2D(circuit->GetSetupManager()->GetBasePos());

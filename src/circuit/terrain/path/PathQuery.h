@@ -54,12 +54,14 @@ protected:
 	Type type;
 	std::atomic<State> state;
 
-	// The query borrows the active arrays at creation. Later updates can
-	// replace or reuse their backing buffers.
-	const float* canMoveArray;  // borrowed from the movement data at initialization
-	const float* threatArray;  // borrowed from the threat data at initialization
-	NSMicroPather::CostFunc moveFun;  // AREA_UPDATE_RATE
-	NSMicroPather::CostFunc threatFun;  // THREAT_UPDATE_RATE
+	// A query borrows the current movement and threat buffers when set up.
+	// Update attempts run at AREA_UPDATE_RATE for terrain and
+	// THREAT_UPDATE_RATE for threat. Publishing a later update can make
+	// the query's buffers stale, and future updates may reuse them.
+	const float* canMoveArray;
+	const float* threatArray;
+	NSMicroPather::CostFunc moveFun;
+	NSMicroPather::CostFunc threatFun;
 
 	CCircuitUnit* unit;  // optional borrowed pointer; does not keep the unit alive
 };

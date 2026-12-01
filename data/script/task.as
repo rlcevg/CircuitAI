@@ -39,7 +39,9 @@ enum BuildType {
 	RECRUIT,
 	TERRAFORM,
 	_SIZE_,  // selectable tasks count
-	PATROL, GUARD, COMBAT, WAIT  // builder service tasks
+	// Service tasks are updated outside the general builder selection queues.
+	// Interruptible guards can still switch their assigned builder to other work.
+	PATROL, GUARD, COMBAT, WAIT
 }
 
 enum FightType {

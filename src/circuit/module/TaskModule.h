@@ -44,7 +44,7 @@ class CRetreatTask;
 //    later update sweep releases the manager's reference. A script reference
 //    may keep the stopped object alive longer.
 // See IBuilderTask and CBuilderManager::UnitCreated for the creation details.
-class ITaskModule: public IModule {
+class ITaskModule: public IModule {  // CActionList; UnitManager and TaskManager
 protected:
 	ITaskModule(CCircuitAI* circuit, IScript* script);
 public:

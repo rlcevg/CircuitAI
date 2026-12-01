@@ -69,8 +69,8 @@ inline void fast_erase(std::vector<T>& Vector, int i)
 //  for each Derived/Mark specialization instead of visiting every object.
 //  New objects start with mark zero, equal to the initial generation; callers
 //  should advance the generation before expecting new objects to be unmarked.
-//  Keep the generation within the range of Mark. Reusing a generation value
-//  can revive old marks.
+//  Keep the generation within the range of Mark. Unsigned wrap can revive
+//  old marks, and signed arithmetic overflow is undefined.
 //  Usage: class MyNode : (public) Markable<MyNode, unsigned> {...};
 //  Note: This implementation uses a static member.
 //

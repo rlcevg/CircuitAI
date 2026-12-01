@@ -2019,8 +2019,8 @@ bool CTerrainManager::CanReachAt(CCircuitUnit* unit, const AIFloat3& destination
 		return unit->GetPos(circuit->GetLastFrame()).SqDistance2D(destination) < SQUARE(range);
 	}
 	SArea* area = unit->GetArea();
-	// A missing area is treated as unrestricted here; it can also arise
-	// when a ground unit is outside its mapped movement area.
+	// Flying units have no movement area. Ground units outside mapped areas
+	// can also have a null area, which this check treats as unrestricted.
 	if (area == nullptr) {
 		return true;
 	}
@@ -2049,7 +2049,7 @@ bool CTerrainManager::CanReachAtSafe2(CCircuitUnit* unit, const AIFloat3& destin
 
 bool CTerrainManager::CanMobileReachAt(SArea* area, const AIFloat3& destination, const float range)
 {
-	// Without an area this helper assumes unrestricted movement.
+	// A flying unit can supply a null area, which permits movement here.
 	if (area == nullptr) {
 		return true;
 	}

@@ -92,8 +92,10 @@ constexpr uint32_t VERSION_SAVE = 5;
 
 std::unique_ptr<CGameAttribute> CCircuitAI::gameAttribute(nullptr);
 unsigned int CCircuitAI::gaCounter = 0;
-// IDs destroyed since the last Update, shared across AI instances. A late
-// UnitFinished event uses this set to avoid registering a dead unit again.
+// HAX to fix the event sequence UnitCreated => UnitDestroyed => UnitFinished
+// within a single frame. Holds IDs destroyed since the last Update, shared
+// across AI instances, so that a late UnitFinished event does not register a
+// dead unit again.
 std::set<ICoreUnit::Id> destroyed;
 
 CCircuitAI::CCircuitAI(OOAICallback* clb)
@@ -186,9 +188,10 @@ void CCircuitAI::MobileSlave(int newTeamId)
 	std::vector<CCircuitUnit*> clean;
 	for (auto& kv : teamUnits) {
 		CCircuitUnit* unit = kv.second;
-		// The engine rejects unfinished units when applying an AI share. Keep
-		// their local state: deleting it here would leave a later UnitFinished
-		// event without that state.
+		// NOTE: springai::Economy::SendUnits won't send unfinished nanoframes:
+		//       the engine rejects them when applying an AI share. Keep their
+		//       local state, because UnitFinished may still arrive and would
+		//       find its data already cleaned up by UnitDestroyed.
 		if (unit->GetCircuitDef()->IsMobile()
 			&& !unit->GetCircuitDef()->IsRoleBuilder()
 			&& !unit->GetUnit()->IsBeingBuilt())
@@ -198,7 +201,11 @@ void CCircuitAI::MobileSlave(int newTeamId)
 		}
 	}
 	economy->SendUnits(migrants, newTeamId);
-	// NOTE: How to check actually sent units? see note above why it matters.
+	// SendUnits reports how many units it submitted. The engine checks
+	// ownership, completion, and the game's transfer rules when applying
+	// the share. Transfer events confirm which units actually changed teams.
+	// This loop unregisters every candidate without waiting for confirmation,
+	// so it can drop local tracking for a unit that stays on our team.
 	for (CCircuitUnit* unit : clean) {
 		UnitDestroyed(unit, nullptr);
 		UnregisterTeamUnit(unit);
@@ -419,9 +426,10 @@ int CCircuitAI::HandleGameEvent(int topic, const void* data)
 		case EVENT_COMMAND_FINISHED: {
 			TRACY_TOPIC("EVENT_COMMAND_FINISHED", CommandFinished);
 
-			// Handling is disabled. commandId is the AI's tracking ID for an
-			// asynchronous command, or -1 for a regular command. commandTopicId
-			// identifies the AI command type.
+			// FIXME: Handling is disabled. Generated C++ command wrappers pass -1
+			// as commandId. The engine uses this field to echo an asynchronous
+			// command's tracking ID. The lookup below expects a queue index.
+			// commandTopicId identifies the AI command type.
 //			struct SCommandFinishedEvent* evt = (struct SCommandFinishedEvent*)data;
 //			CCircuitUnit* unit = GetTeamUnit(evt->unitId);
 //			springai::Command* command = WrappCurrentCommand::GetInstance(skirmishAIId, evt->unitId, evt->commandId);
@@ -1204,7 +1212,7 @@ int CCircuitAI::UnitDamaged(CCircuitUnit* unit, ICoreUnit::Id attackerId, int we
 		if (attacker != nullptr) {
 			CheckDecoy(attacker, weaponId);
 		} else if ((dir != ZeroVector) && (GetFriendlyUnit(attackerId) == nullptr)) {
-			CreateFakeEnemy(weaponId, unit->GetPos(lastFrame), dir);
+			CreateFakeEnemy(weaponId, unit->GetPos(lastFrame), dir);  // for threat map and enemy-group estimates
 		}
 	}
 
@@ -1297,9 +1305,9 @@ int CCircuitAI::EnemyEnterLOS(CEnemyInfo* enemy)
 	if (!isSuddenThreat) {
 		return 0;  // signaling: OK
 	}
-	// Set a due frame one threat-update interval ahead for nearby owned units
-	// with a task. ForceUpdate preserves any pending request. Tasks can check
-	// IsForceUpdate when due.
+	// Let nearby owned units' tasks react to the sudden threat. The request
+	// is due in one threat-update interval. ForceUpdate preserves any pending
+	// request. Tasks can check IsForceUpdate to react outside their usual cadence.
 	auto& friendlies = callback->GetFriendlyUnitIdsIn(enemy->GetPos(), 1000.0f);
 	if (friendlies.empty()) {
 		return 0;  // signaling: OK
@@ -1559,7 +1567,8 @@ void CCircuitAI::DeleteTeamUnit(CCircuitUnit* unit)
 
 void CCircuitAI::GiveUnits(std::vector<CCircuitUnit*>&& units, int newTeamId)
 {
-	// NOTE: See notes in MobileSlave or other economy->SendUnits places
+	// Drop local tracking before submitting the transfer. See MobileSlave
+	// for the difference between a submitted request and a team-change event.
 	std::vector<Unit*> migrants;
 	migrants.reserve(units.size());
 	for (CCircuitUnit* unit : units) {

@@ -144,12 +144,14 @@ void CMetalManager::ParseMetalSpots()
 	if (calcMex || (mexCount <= 0)) {
 		// Derive candidate spots from the resource map when game rules do not
 		// supply them, or when calc_mex explicitly requests recalculation.
+		// FIXME: Replace this metal-map workaround with our own grid-spot generator.
 		CMap* map = circuit->GetMap();
 		Resource* metalRes = circuit->GetEconomyManager()->GetMetalRes();
 		F3Vec spotsPos;
 		metalData->AnalyzeMap(circuit, map, metalRes, &circuit->GetGameAttribute()->GetTerrainData(), spotsPos);
-		// The engine spot callback is disabled; MakeResourcePoints below uses
-		// its own threshold (25/255 of the initial maximum).
+		// The disabled engine callback uses CResourceMapAnalyzer's cutoff of
+		// 50/255 of the initial maximum income (about 20%). MakeResourcePoints
+		// uses 25/255 of its initial maximum.
 //		map->GetResourceMapSpotsPositions(metalRes, spotsPos);
 		metalData->MakeResourcePoints(map, metalRes, spotsPos);
 		const unsigned width = map->GetWidth();
@@ -174,7 +176,8 @@ void CMetalManager::ParseMetalSpots()
 		const int zsize = mexDef->GetDef()->GetZSize();
 		for (unsigned i = 0; i < spotsPos.size(); i += inc) {
 			AIFloat3& pos = spotsPos[i];
-			// Optional position adjustment and snapping are disabled.
+			// Optional adjustment (move position closer to center) and snapping
+			// are disabled.
 //			pos.x += extrRange;  // xsize * SQUARE_SIZE / 2;
 //			pos.z += extrRange;  // zsize * SQUARE_SIZE / 2;
 //			CTerrainManager::SnapPosition(pos);  // IBuilderTask::SetBuildPos uses CTerrainManager::Pos2BuildPos(cdef, position)
@@ -222,6 +225,8 @@ void CMetalManager::ClusterizeMetal(CCircuitDef* commDef)
 	// for an estimate using the commander's movement type for pairs within four
 	// times maxDistance. Use the estimate only if it exceeds 1.4 times the
 	// straight-line distance. Recoil can return the length of a partial route.
+	// Larger maps use straight-line distances alone to avoid quadratic growth
+	// in engine path requests.
 	CRagMatrix<float> distmatrix(nrows);
 	if (nrows <= 300) {
 		MoveData* moveData = commDef->GetDef()->GetMoveData();

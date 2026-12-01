@@ -82,7 +82,8 @@ void CBDefenceTask::Finish()
 	if (defPointId >= 0) {
 		circuit->GetMilitaryManager()->MarkPorc(target, defPointId);
 	}
-	// Queue area reclaim when features remain near the completed defence.
+	// Reclaim turret blockers: queue area reclaim when features remain near
+	// the completed defence.
 	const float radius = 128.0f;  // buildDef->GetMaxRange() * 0.5f;
 	if (circuit->GetCallback()->IsFeaturesIn(buildPos, radius)) {
 		circuit->GetBuilderManager()->Enqueue(TaskB::Reclaim(IBuilderTask::Priority::HIGH,

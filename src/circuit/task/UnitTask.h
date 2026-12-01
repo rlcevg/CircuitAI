@@ -38,7 +38,7 @@ class CQueryPathMulti;
 // Done and Abort use different cleanup; units still assigned afterward go idle.
 // Regular tasks are reference-counted; scripts may retain a stopped task after
 // the manager releases its reference. Unit and manager pointers are borrowed.
-class IUnitTask: public IRefCounter<IUnitTask> {
+class IUnitTask: public IRefCounter<IUnitTask> {  // CSquad, IAction
 public:
 	enum class Priority: char {LOW = 0, NORMAL = 1, HIGH = 2, NOW = 99};
 	enum class Type: char {NIL, PLAYER, IDLE, WAIT, RETREAT, BUILDER, FACTORY, FIGHTER};

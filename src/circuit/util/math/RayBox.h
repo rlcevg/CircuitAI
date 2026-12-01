@@ -47,6 +47,7 @@ public:
 	// Return true for a forward hit, including contact at one point. On success
 	// with finite t, origin + t * direction gives the entry point or the exit
 	// from inside. A ray in a box face's plane can report a hit with t = NaN.
+	// A miss can still write to t.
 	bool IntersectFront(const CRayFront &r, float &t) const;
 	// Tests for a positive-length forward intersection; tangencies are excluded.
 	// The active slab calculation does not explicitly handle NaNs.

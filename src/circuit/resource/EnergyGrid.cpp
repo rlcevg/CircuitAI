@@ -625,10 +625,9 @@ void CEnergyGrid::RebuildTree()
 		}
 	}
 
-	// Kruskal chooses a low-total-cost spanning forest over the currently owned
-	// cluster graph; disconnected components remain separate. For edges in the
-	// previous tree, existing/in-progress links were discounted above and
-	// invalid links made expensive.
+	// Kruskal chooses a minimum-cost spanning forest over the currently owned
+	// cluster graph. For edges in the previous tree, existing or in-progress
+	// links were discounted above and invalid links made expensive.
 	spanningTree.clear();
 	lemon::kruskal(*ownedClusters, *edgeCosts, std::inserter(spanningTree, spanningTree.end()));
 }

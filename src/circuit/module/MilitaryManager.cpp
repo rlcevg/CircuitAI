@@ -834,6 +834,8 @@ void CMilitaryManager::DefaultMakeDefence(int cluster, const AIFloat3& pos)
 	}
 	// Choose water defenders only where water exists and the sampled terrain
 	// is deeper than two squares below the water plane.
+	// NOTE: CTerrainManager::IsWaterSector(pos) classifies a whole sector,
+	// so sample the elevation here: water is height < 0.
 	bool isWater = !terrainMgr->IsWaterAVoid() && (circuit->GetMap()->GetElevationAt(pos.x, pos.z) < -SQUARE_SIZE * 2);
 	const std::vector<CCircuitDef*>& defenders = isWater ? GetSideInfo().waterDefenders : GetSideInfo().landDefenders;
 	unsigned num = std::min<unsigned>(isPorc ? defenders.size() : preventCount, defenders.size());

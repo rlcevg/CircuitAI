@@ -58,7 +58,8 @@ protected:
 	float lowestSpeed;
 	float highestSpeed;
 	// Prefer a non-support unit in the most restricted reachable area as leader.
-	// Keeping the unit also lets callers use its current area and position.
+	// NOTE: Storing the unit instead of its area directly may save processing in
+	//       UpdateAreaUsers, and lets callers use its current area and position.
 	CCircuitUnit* leader;
 	springai::AIFloat3 groupPos;
 	springai::AIFloat3 prevGroupPos;
