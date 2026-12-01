@@ -27,11 +27,17 @@ namespace circuit {
 
 class CWeaponDef;
 
+// AI-side description of one unit type, shared by all of this AI's units of
+// that type. It caches engine definition values and adds roles, attributes,
+// build limits, and estimates used by targeting and economy decisions.
+// It describes a type, not the changing health or orders of an individual unit.
 class CCircuitDef final {
 public:
 	friend class CInitScript;
 
 	using Id = int;
+	// RangeType selects a target layer for weapon range. ThreatType adds
+	// decloaking and shield coverage and calls the land/surface layer SURF.
 	enum class RangeType: char {AIR = 0, LAND = 1, WATER = 2, _SIZE_};
 	enum class ThreatType: char {AIR = 0, SURF = 1, WATER = 2, CLOAK = 3, SHIELD = 4, _SIZE_};
 	using RangeT = std::underlying_type<RangeType>::type;
@@ -119,10 +125,15 @@ public:
 
 //	CCircuitDef(const CCircuitDef& that) = delete;
 	CCircuitDef& operator=(const CCircuitDef&) = delete;
+	// Takes ownership of the generated def wrapper and copies buildOpts (unit
+	// definition IDs). resM/resE identify the metal and energy resources;
+	// armor identifies damage categories used for the threat estimates.
 	CCircuitDef(CCircuitAI* circuit, springai::UnitDef* def, std::unordered_set<Id>& buildOpts,
 			springai::Resource* resM, springai::Resource* resE, const SArmorInfo& armor);
 	~CCircuitDef();
 
+	// Finish terrain and movement classification after all unit definitions and
+	// terrain data exist; factories inspect their build options in this step.
 	void Init(CCircuitAI* circuit);
 
 	Id GetId() const { return id; }
@@ -140,6 +151,8 @@ public:
 	void TglAttribute(AttrT type) { attr ^= GetMask(type); }
 	bool IsAttrAny(AttrM value) const { return (attr & value) != 0; }
 	void AddRole(RoleT type) { AddRole(type, type); }
+	// Keep the configured role for response matching, and record bindType as
+	// the implemented behavior role. The two can differ for custom roles.
 	void AddRole(RoleT type, RoleT bindType);
 	bool IsRespRoleAny(RoleM value) const { return (respRole & value) != 0; }
 	bool IsRoleAny(RoleM value)     const { return (role & value) != 0; }
@@ -219,9 +232,13 @@ public:
 	int GetSelfDCountdown() const { return selfDCountdown; }
 	void SetMaxThisUnit(int value) { maxThisUnit = value; }
 	int GetMaxThisUnit() const { return maxThisUnit; }
+	// Cooldown is in simulation frames. AdjustSinceFrame stores frame plus
+	// cooldown as the next eligible frame.
 	void SetSinceFrame(int frame) { sinceFrame = frame; }
 	void SetCooldown(int interval) { cooldown = interval; }
 	void AdjustSinceFrame(int frame) { sinceFrame = frame + cooldown; }
+	// The no-argument check uses the count limit. The frame overload also
+	// requires the specified simulation frame to reach sinceFrame.
 	bool IsAvailable() const { return maxThisUnit > count; }
 	bool IsAvailable(int frame) const { return IsAvailable() && (frame >= sinceFrame); }
 
@@ -236,6 +253,8 @@ public:
 	springai::WeaponMount* GetDGunMount() const { return dgunMount; }
 	springai::WeaponMount* GetShieldMount() const { return shieldMount; }
 	springai::WeaponMount* GetWeaponMount() const { return weaponMount; }
+	// Damage and power values here are AI estimates, not live engine damage.
+	// The role argument selects the configured modifier for the target role.
 	float GetPwrDamage() const { return pwrDmg; }  // ally
 	float GetDefDamage() const { return defThrDmg; }  // enemy, for influence
 	float GetAirDmg(RoleT type) const { return airThrDmg * thrDmgMod[type]; }  // enemy
@@ -244,6 +263,9 @@ public:
 	float GetAoe() const { return aoe; }
 	float GetPower() const { return power; }
 	float GetDefThreat() const { return defThreat; }
+	// Override weapon ranges in world units. The first overload resets all
+	// layers and both cached extrema. Changing one layer can leave the cached
+	// minimum too low or the cached maximum pointing to the wrong layer.
 	void SetRange(float range);
 	void SetRange(RangeType type, float range);
 	float GetMinRange() const { return minRange; }
@@ -260,6 +282,8 @@ public:
 	int GetTargetCategoryDGun() const { return targetCategoryDGun; }
 	int GetNoChaseCategory() const { return noChaseCategory; }
 
+	// Replace the base damage estimate and recalculate health-scaled power and
+	// threat. Existing layer modifiers influence the resulting layer estimates.
 	void SetThreatKernel(float thrDmg);  // script API
 	void ModPower(float mod) { pwrMod *= mod; pwrDmg *= mod; power *= mod; }
 	void ModDefThreat(float mod) { defThrMod *= mod; defThrDmg *= mod; defThreat *= mod; }
@@ -361,12 +385,17 @@ public:
 
 	int GetMoveXSize() const { return moveXSize; }
 	int GetMoveZSize() const { return moveZSize; }
+	// These load model dimensions on first use. IsInWater uses ground elevation
+	// and the unit's Y position; IsPredictInWater substitutes ground elevation
+	// for position and only considers units capable of diving.
 	float GetRadius();
 	float GetHeight();
 	bool IsInWater(float elevation, float posY);
 	bool IsPredictInWater(float elevation);
 	bool IsHub() const { return isAbleToAssist && (buildDistance > 200.0f); }
 
+	// Store a definition offset; GetMidPosOffset rotates its X/Z components for
+	// the requested engine facing and returns Y=0 for placement calculations.
 	void SetMidPosOffset(float x, float y, float z) { midPosOffset = springai::AIFloat3(x, y, z); }
 	springai::AIFloat3 GetMidPosOffset(int facing) const;
 

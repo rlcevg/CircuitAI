@@ -12,6 +12,9 @@
 
 namespace circuit {
 
+// Builds an energy generator. During an energy stall it permits additional
+// builders and raises the priority of a started target; finish/cancel clears
+// the economy manager's outstanding energy-required flag.
 class CBEnergyTask final: public IBuilderTask {
 public:
 	CBEnergyTask(ITaskModule* mgr, Priority priority,

@@ -336,6 +336,9 @@ inline AIFloat3 CThreatMap::XZToPos(int x, int z) const
 
 void CThreatMap::AddEnemyUnit(SEnemyData& e)
 {
+	// Lead a moving contact by roughly one second, capped at twice the default
+	// slack. Draw danger around that predicted position rather than only where
+	// it was last observed; the original contact position is kept separately.
 	const AIFloat3 velLead = e.vel * FRAMES_PER_SEC * 1;
 	const float sqVelLeadLen = velLead.SqLength2D();
 	if (sqVelLeadLen > 1e-3f) {
@@ -375,6 +378,9 @@ void CThreatMap::AddEnemyUnit(SEnemyData& e)
 void CThreatMap::AddEnemyAir(const float threat, float* drawAirThreat,
 		const SEnemyData& e, const int slack)
 {
+	// Paint a circular footprint centered on the predicted contact position.
+	// slack extends the radius in grid cells; strength falls linearly from the
+	// center to half strength at the edge, and overlapping enemies add up.
 	int posx, posz;
 	PosToXZ(e.thrPos, posx, posz);
 
@@ -398,10 +404,11 @@ void CThreatMap::AddEnemyAir(const float threat, float* drawAirThreat,
 
 			const int index = z * width + x;
 			const float heat = threat * (1.0f - 0.5f * sqrtf(sum) / range);
-			// MicroPather cannot deal with negative costs
-			// (which may arise due to floating-point drift)
-			// nor with zero-cost nodes (see MP::SetMapData,
-			// threat is not used as an additive overlay)
+			// Accumulate contributions from different contacts. MicroPather expects
+			// nonnegative cost terms (see CMicroPather::SetMapData) and a positive
+			// total node cost. Movement supplies that cost in safe cells, where
+			// threat starts at THREAT_BASE (zero). Subtracting contributions
+			// could introduce negative values through floating-point drift.
 			drawAirThreat[index] += heat;
 		}
 	}
@@ -411,6 +418,9 @@ void CThreatMap::AddEnemyAmphConst(const float threatSurf, const float threatWat
 		float* drawSurfThreat, float* drawAmphThreat, float* drawSwimThreat,
 		const SEnemyData& e, const int slack)
 {
+	// Fill surface and underwater layers separately. Sector water classification
+	// and approximate depth decide which weapon effects apply to each layer.
+	// This variant uses constant strength inside each weapon's radius.
 	int posx, posz;
 	PosToXZ(e.thrPos, posx, posz);
 
@@ -461,6 +471,8 @@ void CThreatMap::AddEnemyAmphGradient(const float threatSurf, const float threat
 		float* drawSurfThreat, float* drawAmphThreat, float* drawSwimThreat,
 		const SEnemyData& e, const int slack)
 {
+	// Same layer selection as AddEnemyAmphConst, but decrease strength with
+	// distance from the contact. This is an estimate, not a line-of-fire test.
 	int posx, posz;
 	PosToXZ(e.thrPos, posx, posz);
 
@@ -658,6 +670,8 @@ std::shared_ptr<IMainJob> CThreatMap::Update(CEnemyManager* enemyMgr, CScheduler
 {
 	ZoneScopedN(__PRETTY_FUNCTION__);
 
+	// First classify hostile contacts into the layers their weapons can hit.
+	// A missing definition is kept in both lists as an unknown possible threat.
 	airDraws.clear();
 	amphDraws.clear();
 	for (const SEnemyData& e : enemyMgr->GetHostileDatas()) {
@@ -665,6 +679,9 @@ std::shared_ptr<IMainJob> CThreatMap::Update(CEnemyManager* enemyMgr, CScheduler
 	}
 
 	SThreatData& threatData = *GetNextThreatData();
+	// Queue an air job and a surface/water job for each distinct set of layers.
+	// Roles without custom layers share the default set. This worker fills the
+	// shared cloak and shield layers. The last job to finish schedules publication.
 	numThreadDraws = 1 + 2 * threatData.roleThreats.size();
 	for (auto& kv : threatData.roleThreats) {
 		scheduler->RunPriorityJob(CScheduler::WorkJob(&CThreatMap::AirDrawer, this, kv.first));

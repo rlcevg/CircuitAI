@@ -52,6 +52,9 @@ namespace utils {
 //	return select_randomly(start, end, gen);
 //}
 
+// Delete every pointed-to object. free leaves the container and its now
+// dangling pointers intact; free_clear also removes the entries. Use only for
+// containers that own the objects, and avoid deleting them a second time.
 template <class C> void free(C& cntr)
 {
 	for (typename C::const_iterator it = cntr.cbegin(); it != cntr.cend(); ++it) {
@@ -95,6 +98,8 @@ static inline std::string int_to_string(int i, const std::string &format = "%i")
 	return std::string(buf);
 }
 
+// A failed conversion or trailing characters return 0, indistinguishable
+// from a successfully parsed zero.
 static inline int string_to_int(const std::string &str, int base = 10)
 {
 	try {
@@ -120,6 +125,7 @@ static inline std::string float_to_string(float f, const std::string &format = "
 	return std::string(buf);
 }
 
+// As with string_to_int, invalid input and trailing characters return zero.
 static inline float string_to_float(const std::string &str)
 {
 	try {
@@ -190,6 +196,8 @@ template<class T> static inline constexpr T clamp(const T v, const T vmin, const
 	return std::min(vmax, std::max(vmin, v));
 }
 
+// Raw object representation only; the format depends on type, ABI and byte
+// order. These helpers do not serialize pointer targets or object invariants.
 template<typename T> static inline std::ostream& binary_write(std::ostream& stream, const T& value)
 {
 	return stream.write(reinterpret_cast<const char*>(&value), sizeof(T));

@@ -1,3 +1,6 @@
+// The AI uses separate registries for roles and attributes. TypeMask.type is
+// the index in its registry. TypeMask.mask is the bit used in combined masks.
+// A unit can have several roles and attributes at once.
 namespace Unit {
 
 namespace Role {
@@ -21,7 +24,8 @@ TypeMask STATIC  = aiRoleMasker.GetTypeMask("static");
 TypeMask HEAVY   = aiRoleMasker.GetTypeMask("heavy");
 TypeMask SUPER   = aiRoleMasker.GetTypeMask("super");
 TypeMask COMM    = aiRoleMasker.GetTypeMask("commander");
-// Custom roles
+// Custom roles retain their own response category but use the second
+// argument as the implemented behavior role when assigned tasks.
 TypeMask ROLE0    = AiAddRole("cloaked_raider",  ASSAULT.type);
 TypeMask ROLE1    = AiAddRole("snipe_target",    ASSAULT.type);
 TypeMask ROLE2    = AiAddRole("bullshit_raider", ASSAULT.type);

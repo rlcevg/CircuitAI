@@ -14,8 +14,12 @@ namespace circuit {
 class CActionList;
 class CCircuitAI;
 
+// One piece of unit behavior managed by an action list, such as movement or
+// rearming. The list calls Update only while ACTIVE.
 class IAction {
 public:
+	// FINISH requests OnEnd when a list update reaches the action; the default OnEnd
+	// changes it to HALT. Both states satisfy IsFinished().
 	enum class State: char {NONE = 0, WAIT, ACTIVE, FINISH, HALT, _SIZE_};
 
 protected:
@@ -27,9 +31,12 @@ public:
 	virtual void OnStart();
 	virtual void OnEnd();
 
+	// A list update stops at a blocking action in any state except FINISH.
 	void SetBlocking(bool value) { isBlocking = value; }
 	bool IsBlocking() const { return isBlocking; }
 
+	// WAIT pauses action updates and ACTIVE resumes them. FINISH requests
+	// OnEnd. Use HALT to skip both Update and OnEnd.
 	void StateWait() { state = State::WAIT; }
 	bool IsWait() const { return state == State::WAIT; }
 

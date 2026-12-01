@@ -1,4 +1,8 @@
 /*
+ * Lower triangle of a symmetric matrix, excluding its diagonal. For a pair
+ * (a, b), pass the larger index as row and the smaller as column. For example,
+ * (3, 1) stores the distance between entries 3 and 1; (1, 3) is not valid.
+ * Accessors require 0 <= column < row < nrows but do not enforce column < row.
  * RagMatrix.h
  *
  *  Created on: Sep 7, 2014
@@ -43,6 +47,8 @@ public:
 		data.resize(size);
 	}
 
+	// Search pairs among the first n entries; write the row and column of the
+	// smallest value to ir/jr and return that value. Requires 2 <= n <= GetNrows().
 	T FindClosestPair(int n, int& ir, int& jr) const {
 		T distance = operator()(ir = 1, jr = 0);
 		for (int i = 2; i < n; ++i) {

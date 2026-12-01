@@ -4,8 +4,14 @@
 #include "manager/economy.as"
 
 
+// CInitScript in C++ looks up these hooks by name. This bundled dev script
+// assumes compatible game data for its unit names and policies. A game
+// configuration can supply its own scripts.
 namespace Main {
 
+// Runs during initialization after the managers are exposed to scripts, before
+// threat ranges are set up. This hook sets profile-wide policy and attributes
+// on individual unit definitions. Definition IDs start at 1.
 void AiMain()
 {
 	// NOTE: Initialize config params
@@ -51,6 +57,9 @@ void AiUpdate()  // SlowUpdate, every 30 frames with initial offset of skirmishA
 {
 }
 
+// Unsynced Lua can hand team units over to player control or restore AI
+// control. Each recognized prefix takes a comma-separated list of unit IDs.
+// Messages with other prefixes are ignored.
 void AiLuaMessage(const string& in data)  // Spring.SendSkirmishAIMessage(teamID, msg) from unsynced lua
 {
 	if (data.findLast("DISABLE_CONTROL:", 0) == 0)
@@ -78,6 +87,8 @@ void AiUnitDestroyed(CCircuitUnit@ unit)
 }  // namespace Main
 
 
+// Parse the leading signed decimal integer in each comma-separated token.
+// Tokens without an integer prefix send ID 0, including those with leading whitespace.
 void UnitControl(const string& in idList, bool isEnable)
 {
 	const array<string>@ ids = idList.split(",");

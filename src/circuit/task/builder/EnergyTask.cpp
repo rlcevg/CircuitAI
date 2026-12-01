@@ -55,7 +55,9 @@ bool CBEnergyTask::CanAssignTo(CCircuitUnit* unit) const
 		return false;
 	}
 
-	// TODO: This check is to avoid commander marching back to base to build single solar. Re-evaluate it
+	// TODO: Re-evaluate this check. It avoids the commander marching back to
+	// base to build a single solar: don't assign a commander to a distant,
+	// inexpensive energy project once its build position has been selected.
 	const int frame = circuit->GetLastFrame();
 	return (cost.metal > 200.0f) || !unit->GetCircuitDef()->IsRoleComm()
 		|| (GetPosition().SqDistance2D(unit->GetPos(frame)) < SQUARE((unit->GetCircuitDef()->GetBuildDistance() + 128.f)))

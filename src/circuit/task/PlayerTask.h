@@ -12,6 +12,8 @@
 
 namespace circuit {
 
+// Shared marker task for units currently controlled by the player. It keeps
+// automatic task selection from immediately taking those units back.
 class CPlayerTask final: public IUnitTask {
 public:
 	CPlayerTask(ITaskModule* mgr);

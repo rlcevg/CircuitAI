@@ -143,7 +143,10 @@ bool CBMexTask::Reevaluate(CCircuitUnit* unit)
 	if (circuit->IsAllyAware()) {
 		auto closeTask = [this, circuit]() {
 			circuit->GetEconomyManager()->SetOpenMexSpot(spotId, true);
-			spotId = 0;  // prevent spot opening on Cancel
+			// The intent was to stop Cancel from reopening the original spot.
+			// With no target and a valid build position, Cancel accepts 0 and
+			// reopens spot 0 in both the metal and economy managers.
+			spotId = 0;
 			manager->AbortTask(this);
 			return false;
 		};
@@ -324,6 +327,8 @@ bool CBMexTask::CheckWaterBlock(CCircuitUnit* unit)
 
 bool CBMexTask::Load(std::istream& is)
 {
+	// The spot ID follows the common builder fields. Reject a spot that no
+	// longer matches the saved position; otherwise restore its local reservation.
 	IBuilderTask::Load(is);
 	SERIALIZE(is, read)
 

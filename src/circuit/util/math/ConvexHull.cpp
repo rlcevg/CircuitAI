@@ -36,7 +36,7 @@ void CConvexHull::DrawConvexHulls(Drawer* drawer)
 		} else if (indices.size() == 2) {
 			drawer->AddLine(spots[indices[0]].position, spots[indices[1]].position);
 		} else {
-			// !!! Graham scan !!!
+			// Graham-scan ordering; hull pruning below is currently disabled.
 			// Coord system:  *-----x
 			//                |
 			//                |
@@ -104,7 +104,7 @@ void CConvexHull::DrawConvexHulls(Drawer* drawer)
 //			}
 
 			int M = N;  // FIXME: Remove this DEBUG line
-			// draw convex hull
+			// Draw the current ordered-point outline, including possible interior points.
 			AIFloat3 start = points[0], end;
 			for (int i = 1; i < M; i++) {
 				end = points[i];

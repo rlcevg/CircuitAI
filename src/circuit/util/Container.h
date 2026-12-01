@@ -25,6 +25,7 @@ namespace utils {
 
 
 
+	// These two erase helpers remove at most one match and do not preserve order.
 	template<typename T, typename P>
 	static bool VectorEraseIf(std::vector<T>& v, const P& p)
 	{
@@ -51,6 +52,7 @@ namespace utils {
 		return true;
 	}
 
+	// Requires sorted input and preserves its order after removing a match.
 	template<typename T, typename C>
 	static bool VectorEraseUniqueSorted(std::vector<T>& v, const T& e, const C& c)
 	{
@@ -69,6 +71,7 @@ namespace utils {
 
 
 
+	// If b is false, uniqueness is a caller precondition checked only by assert.
 	template<typename T>
 	static bool VectorInsertUnique(std::vector<T>& v, T e, bool b = false)
 	{

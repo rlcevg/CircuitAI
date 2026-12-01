@@ -20,6 +20,10 @@ namespace circuit {
 class CCircuitAI;
 class CMetalManager;
 
+// Stores candidate defence locations derived from terrain choke points and
+// groups of metal spots, plus configured radii and guard limits. The
+// constructor queues a job to populate these points during initialization,
+// after the metal clusters are available.
 class CDefenceData final {
 public:
 	struct SDefPoint {
@@ -44,13 +48,20 @@ private:
 public:
 	const DefPoints& GetDefPoints() const { return defPoints; }
 	const DefIndices& GetDefIndices(int cluster) const { return clusterInfos[cluster].idxPoints; }
+	// Search the points of the cluster nearest pos. Use the first point as the
+	// fallback regardless of its cost. Return the last later point whose
+	// recorded cost is at least cost and which is closer than the first in X/Z.
+	// If there is no cluster, return nullptr. A selected cluster must have points.
 	SDefPoint* GetDefPoint(const springai::AIFloat3& pos, float cost);
-	SDefPoint* GetDefPoint(int pointId) { return &defPoints[pointId]; }
+	SDefPoint* GetDefPoint(int pointId) { return &defPoints[pointId]; } // valid index required
 	float GetPointRange() const { return pointRange; }
 
 	void SetBaseRange(float range);
 	float GetBaseRange() const { return baseRange; }
 	float GetCommRadBegin() const { return commRadBegin; }
+	// Interpolate the configured commander radius using baseDist in world units
+	// and the initial base range. Later SetBaseRange calls keep that slope.
+	// Distances beyond the initial range extrapolate the radius.
 	float GetCommRad(float baseDist) const {
 		return commRadFraction * baseDist + commRadBegin;
 	}

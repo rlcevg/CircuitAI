@@ -34,6 +34,10 @@ class IMainJob;
 class CBFactoryTask;
 class CEnergyGrid;
 
+// Tracks metal and energy, scores available economy definitions and proposes
+// construction tasks. Resource amounts are game resource units; incomes and
+// pull are rates. Pull is requested consumption, not necessarily what the
+// economy can currently supply. The economy script sets empty/full/stall flags.
 class CEconomyManager final: public IModule {
 public:
 	friend class CEconomyScript;
@@ -72,6 +76,9 @@ public:
 	float GetPylonRange() const { return pylonRange; }
 	float GetMetalMake(CCircuitDef* cdef) const;  // script
 	float GetEnergyMake(CCircuitDef* cdef) const;  // script
+	// Find the lowest-scored eligible generator at pos. If builder is supplied,
+	// it must be able to build the definition. On success outMake receives its
+	// estimated energy production; on failure it is unchanged and nullptr is returned.
 	CCircuitDef* GetLowEnergy(const springai::AIFloat3& pos, float& outMake, const CCircuitUnit* builder = nullptr) const;
 	void AddEconomyDefs(const std::set<CCircuitDef*>& buildDefs);  // add available economy defs
 	void RemoveEconomyDefs(const std::set<CCircuitDef*>& buildDefs);
@@ -86,6 +93,8 @@ public:
 	void AddFactoryDef(CCircuitDef* cdef) { factoryDefs.AddDef(cdef); }
 	bool IsFactoryDefAvail(CCircuitDef* buildDef) const { return factoryDefs.IsAvail(buildDef); }
 
+	// Income getters use the moving average maintained by UpdateResourceIncome;
+	// current amount, storage and pull getters query/cache more recent values.
 	float GetAvgMetalIncome() const { return metal.income; }
 	float GetAvgEnergyIncome() const { return energy.income; }
 	float GetEcoFactor() const { return ecoFactor; }
@@ -107,6 +116,8 @@ public:
 	bool IsExcessed() const { return metalProduced > metalUsed; }
 	int GetBuildDelay() const { return buildDelay; }
 
+	// Mex means metal extractor. Spot IDs index the metal manager's spot list;
+	// the ally check combines this AI's local availability with shared state.
 	bool IsAllyOpenMexSpot(int spotId) const;
 	bool IsOpenMexSpot(int spotId) const;
 	void SetOpenMexSpot(int spotId, bool value);
@@ -118,12 +129,20 @@ public:
 	void SetUpgradingGeoSpot(int spotId, bool value) { geoSpots[spotId].isUp = value; }
 	bool IsIgnorePull(const IBuilderTask* task) const;
 	bool IsIgnoreStallingPull(const IBuilderTask* task) const;
+	// Temporarily account for task spending removed before the engine's pull
+	// reading catches up. The corrected pull getters subtract these amounts.
 	void CorrectResourcePull(float metal, float energy);
 	float GetMetalPullCor() const { return metal.pull - metalPullCor; }
 	float GetEnergyPullCor() const { return energy.pull - energyPullCor; }
+	// Estimate whether stored energy covers task construction while accounting
+	// for current pull/income. conDef is the proposed constructor definition;
+	// mod scales the new task's energy cost. Energy tasks bypass this check.
 	bool IsEnoughEnergy(IBuilderTask const* task, CCircuitDef const* conDef, float mod = 1.f) const;
 	bool IsEnoughEnergyIncome(CCircuitDef const* buildDef, CCircuitDef const* conDef) const;
 
+	// Try to enqueue work near position for unit and return a selected task, or
+	// nullptr when limits, cooldowns or available candidates prevent it. These
+	// methods may enqueue tasks as a side effect; they do not assign the unit.
 	IBuilderTask* MakeEconomyTasks(const springai::AIFloat3& position, CCircuitUnit* unit);
 	IBuilderTask* UpdateMetalTasks(const springai::AIFloat3& position, CCircuitUnit* unit);
 	IBuilderTask* UpdateReclaimTasks(const springai::AIFloat3& position, CCircuitUnit* unit, bool isNear = true);

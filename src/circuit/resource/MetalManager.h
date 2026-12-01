@@ -20,6 +20,9 @@ class CMetalData;
 class CScheduler;
 template <class T> class CRagMatrix;
 
+// Tracks metal-extractor sites for an AI team. MetalData stores the map's
+// positions and cluster graph; this manager tracks which sites are reserved
+// or occupied and chooses a site for a builder. A "mex" is a metal extractor.
 class CMetalManager final {
 public:
 	CMetalManager(CCircuitAI* circuit, CMetalData* metalData);
@@ -35,6 +38,10 @@ public:
 	bool HasMetalClusters() const { return !metalData->GetClusters().empty(); }
 	bool IsClusterizing() const { return metalData->IsClusterizing(); }
 
+	// Group nearby spots using the commander's movement type to estimate routes
+	// for smaller maps. commDef must have movement data. Builds shared cluster
+	// data; the scheduler's initialization step then prepares this manager's
+	// per-cluster counters and path search.
 	void ClusterizeMetal(CCircuitDef* commDef);
 	void SetAuthority(CCircuitAI* authority) { circuit = authority; }
 
@@ -49,6 +56,9 @@ public:
 	void FindSpotsInRadius(const springai::AIFloat3& pos, const float radius, CMetalData::IndicesDists& outIndices) const {
 		metalData->FindSpotsInRadius(pos, radius, outIndices);
 	}
+	// Append spot indices and squared distances from the midpoint. Candidates
+	// lie inside both the circle whose diameter joins the positions and the
+	// axis-aligned X/Z box between them; this is not a path or corridor search.
 	void FindWithinRangeSpots(const springai::AIFloat3& posFrom, const springai::AIFloat3& posTo,
 							  CMetalData::IndicesDists& outIndices) const;
 
@@ -64,10 +74,15 @@ public:
 	const CMetalData::ClusterCostMap& GetClusterEdgeCosts() const { return metalData->GetClusterEdgeCosts(); }
 
 public:
+	// Open means available for another build reservation. Changing it updates
+	// the cluster's queued count; index must identify an initialized spot.
+	// The position overload uses the nearest spot, not an exact position match.
 	void SetOpenSpot(int index, bool value);
 	void SetOpenSpot(const springai::AIFloat3& pos, bool value);
 	bool IsOpenSpot(int index) const { return metalInfos[index].isOpen; }
 	bool IsOpenSpot(const springai::AIFloat3& pos) const;
+	// Reconcile observed allied extractors with the previous snapshot, at most
+	// once per frame. The supplied vector overload expects units sorted by ID.
 	void MarkAllyMexes();
 	void MarkAllyMexes(const std::vector<CAllyUnit*>& mexes);
 	int GetMexCount() const { return markedMexes.size(); }
@@ -80,9 +95,15 @@ public:
 	bool IsMexInFinished(int index) const;
 	int GetCluster(int index) const { return metalInfos[index].clusterId; }
 
+	// Search from the cluster nearest pos through clusters whose centers pass
+	// the threat check. Use the first eligible cluster by path cost and return
+	// the index of its closest spot to pos that passes predicate. Return -1 if
+	// no eligible cluster can be reached. Build searches skip fully queued or
+	// finished clusters as destinations.
 	int GetSpotToBuild(const springai::AIFloat3& pos, CMetalData::PointPredicate& predicate);
 	int GetSpotToUpgrade(const springai::AIFloat3& pos, CMetalData::PointPredicate& predicate);
 
+	// Check both the index and approximate X/Z position; elevation is ignored.
 	bool IsSpotValid(int index, const springai::AIFloat3& pos) const;
 
 	float GetSpotMinIncome() const { return metalData->GetSpotMinIncome(); }

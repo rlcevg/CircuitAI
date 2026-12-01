@@ -29,6 +29,9 @@ namespace circuit {
 class CProfiler;
 extern CProfiler profiler;
 
+// Optional Tracy instrumentation for native and script code. Zone methods
+// emit events only in CIRCUIT_PROFILING builds; begin/end calls must be paired.
+// Event-name arrays are indexed by skirmish AI ID after InitNames prepares them.
 class CProfiler final {
 public:
 	CProfiler() {}

@@ -63,6 +63,9 @@ void CDGunAction::Update(CCircuitAI* circuit)
 	CEnemyInfo* bestTarget = nullptr;
 	float maxScore = 0.f;
 
+	// Screen contacts by visibility, weapon target category, and whether the
+	// weapon can hit the target's air/surface/underwater layer. Low-trajectory
+	// shots also use a ray check. Rank survivors by power or metal cost.
 	for (int eId : enemies) {
 		CEnemyInfo* enemy = circuit->GetEnemyInfo(eId);
 		if ((enemy == nullptr) || enemy->NotInRadarAndLOS()

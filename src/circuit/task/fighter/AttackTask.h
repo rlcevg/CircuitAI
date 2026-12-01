@@ -12,6 +12,9 @@
 
 namespace circuit {
 
+// Coordinates an attacking squad: compatible units join, regroup if needed,
+// select targets and follow paths toward them. The task ends when its leader
+// is lost or its attack power falls below minPower.
 class CAttackTask final: public ISquadTask {
 public:
 	CAttackTask(ITaskModule* mgr, float minPower, float powerMod);

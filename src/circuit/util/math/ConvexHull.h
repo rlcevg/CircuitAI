@@ -21,6 +21,8 @@ public:
 	CConvexHull(const circuit::CMetalData::Metals& spots, const circuit::CMetalData::Clusters& clusters);
 	~CConvexHull();
 
+	// Debug drawing connects angle-sorted points; the hull pruning step is
+	// disabled, so interior points may be included.
 	void DrawConvexHulls(springai::Drawer* drawer);
 
 private:

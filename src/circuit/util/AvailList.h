@@ -18,6 +18,11 @@
 
 namespace circuit {
 
+// Keeps a scored catalog of unit definitions and a separate available subset.
+// T is caller-defined information stored with each candidate; S scores a
+// definition and can fill that information. Definition pointers are borrowed.
+// A manager can give higher-tech options higher scores, then activate options
+// as builders become available and ask for the best eligible match.
 template <typename T, typename S = std::function<float (CCircuitDef*, T&)>>
 class CAvailList final {
 public:
@@ -31,22 +36,33 @@ public:
 	CAvailList() {}
 	~CAvailList() {}
 
+	// Add all candidate definitions before Init. Scores and per-builder build
+	// lists are computed once; they are not refreshed by AddDefs/RemoveDefs.
 	void Init(const std::vector<CCircuitDef*>& builders, S func);
 
 	void AddDef(CCircuitDef* cdef) { all.insert(cdef); }
 
+	// Activate/deactivate the intersection with the catalog, not arbitrary new
+	// definitions. These do not change the catalog returned by GetAll().
 	void AddDefs(const std::set<CCircuitDef*>& buildDefs);
 	void RemoveDefs(const std::set<CCircuitDef*>& buildDefs);
 
 	const std::set<CCircuitDef*>& GetAll() const { return all; }
 	bool IsAvail(CCircuitDef* buildDef) const { return avail.find(buildDef) != avail.end(); }
 	bool HasAvail() const { return !infos.empty(); }
+	// Return a pointer to the stored data for an initialized candidate, even
+	// if it is currently unavailable. Return nullptr for an unknown definition.
 	const T* GetAvailInfo(const CCircuitDef* cdef) const;
-	CCircuitDef* GetFirstDef() const { return infos.front().cdef; }
+	CCircuitDef* GetFirstDef() const { return infos.front().cdef; } // requires HasAvail()
+	// Return the highest/lowest scoring active definition accepted by
+	// filterFunc(cdef, data), or nullptr if none is accepted.
 	template <typename F> CCircuitDef* GetBestDef(F filterFunc) const;
 	template <typename F> CCircuitDef* GetWorstDef(F filterFunc) const;
 	const std::vector<SAvailInfo>& GetInfos() const { return infos; }
 
+	// Return the cataloged definitions that conDef can build, highest score first.
+	// Only builders supplied to Init have a populated list. The list includes
+	// currently unavailable definitions.
 	const std::vector<CCircuitDef*>& GetBuildDefs(CCircuitDef* conDef) {
 		return builderInfos[conDef->GetId()];
 	}
@@ -74,7 +90,7 @@ void CAvailList<T, S>::Init(const std::vector<CCircuitDef*>& builders, S func)
 		sortedInfos.push_back(info);
 		allInfos[cdef] = info;
 	}
-	// High-tech first
+	// Higher scores first; the scoring function defines what the score means.
 	auto compare = [](const SAvailInfo& e1, const SAvailInfo& e2) {
 		return e1.score > e2.score;
 	};
@@ -112,7 +128,7 @@ void CAvailList<T, S>::AddDefs(const std::set<CCircuitDef*>& buildDefs)
 		infos.push_back(allInfos[cdef]);
 	}
 
-	// High-tech first
+	// Keep the active candidates in descending score order.
 	auto compare = [](const SAvailInfo& e1, const SAvailInfo& e2) {
 		return e1.score > e2.score;
 	};

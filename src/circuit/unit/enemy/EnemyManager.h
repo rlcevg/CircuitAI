@@ -24,6 +24,8 @@ namespace circuit {
 class CCircuitAI;
 class CQuadField;
 
+// Owns ally-team enemy contacts and prepares snapshots for map updates and
+// grouping. A worker groups contacts, then the game thread publishes the result.
 class CEnemyManager final {
 public:
 	friend class CInitScript;
@@ -56,12 +58,27 @@ public:
 	const std::vector<SEnemyData>& GetHostileDatas() const { return hostileDatas; }
 	const std::vector<SEnemyData>& GetPeaceDatas() const { return peaceDatas; }
 
+	// Limit sensor refreshes per call and update the spatial index. Retired
+	// entries are skipped without spending the refresh quota. A radar-leave
+	// timestamp retires a contact after 20 minutes, even with LOS still set.
+	// Radar entry clears that timestamp.
 	void UpdateEnemyDatas(CQuadField& quadField);
 
+	// Copy eligible contacts to snapshots before starting the worker. MapManager
+	// excludes hidden contacts and marks a contact hidden if neither sensor sees
+	// it but its last position is currently visible. Hidden contacts stay cached.
+	// Remove fakes at expiry or when their position passes the
+	// map's LOS check, which also requires sonar below its depth cutoff.
 	void PrepareUpdate();
+	// Schedule grouping using the prepared snapshots; callers coordinate so
+	// that another update is not already running.
 	void EnqueueUpdate();
 	bool IsUpdating() const { return isUpdating; }
 
+	// The first overload returns false if the engine supplies no definition.
+	// It returns true immediately for a matching cached definition, leaving its
+	// ignore flag alone. A changed definition uses the second overload, which
+	// refreshes the definition, cost and ignore flag and returns !IsIgnore().
 	bool UnitInLOS(CEnemyUnit* data);
 	bool UnitInLOS(CEnemyUnit* data, CCircuitDef::Id unitDefId);
 	std::pair<CEnemyUnit*, bool> RegisterEnemyUnit(ICoreUnit::Id unitId, bool isInLOS);
@@ -70,6 +87,8 @@ public:
 	CEnemyFake* RegisterEnemyFake(CCircuitDef::Id unitDefId, const springai::AIFloat3& pos, int timeout);
 	void UnregisterEnemyFake(CEnemyFake* data);
 
+	// Remove the contact from lookup and mark it dying. UpdateEnemyDatas
+	// skips entries marked DYING before checking DEAD for deletion.
 	void UnregisterEnemyUnit(CEnemyUnit* data);
 	void DyingEnemy(CEnemyUnit* enemy, int frame);
 private:
@@ -90,6 +109,8 @@ public:
 	float GetEnemyThreat() const { return mobileThreat + staticThreat; }
 	bool IsAirValid() const { return GetEnemyThreat(ROLE_TYPE(AA)) <= maxAAThreat; }
 
+	// AttackTask and SuperTask use the latest published groups to choose
+	// targets. Fake contacts affect the estimates and have no unit IDs.
 	const std::vector<SEnemyGroup>& GetEnemyGroups() const { return enemyGroups; }
 	const springai::AIFloat3& GetEnemyPos() const { return enemyPos; }
 	float GetMinGroupThreat() const { return enemyGroups[minThreatGroupIdx].influence; }

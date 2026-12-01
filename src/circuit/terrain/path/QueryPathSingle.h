@@ -12,6 +12,8 @@
 
 namespace circuit {
 
+// Request for a route ending within a grid radius of one target.
+// Prepare allocates the shared result. An empty path indicates no route.
 class CQueryPathSingle: public IPathQuery {
 public:
 	CQueryPathSingle(const CPathFinder& pathfinder, int id);
@@ -23,7 +25,8 @@ public:
 
 	void Prepare();
 
-	// Process Data
+	// Mutable access is for the search worker. Prepare allocates pPath before
+	// the worker uses these references; callers should not modify them while it runs.
 	springai::AIFloat3& GetStartPosRef() { return startPos; }
 	springai::AIFloat3& GetEndPosRef() { return endPos; }
 	CPathInfo& GetPathInfoRef() { return *pPath; }
@@ -37,7 +40,8 @@ public:
 	const float GetMaxThreat() const { return maxThreat; }
 	const float GetMinThreat() const { return minThreat; }
 
-	// Result
+	// After READY, inspect GetPathInfo()->path or posPath for a result. pathCost
+	// is the accumulated search score, not an elapsed time in seconds.
 	const std::shared_ptr<CPathInfo>& GetPathInfo() const { return pPath; }
 	const float GetPathCost() const { return pathCost; }
 

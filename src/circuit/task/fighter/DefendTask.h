@@ -12,8 +12,14 @@
 
 namespace circuit {
 
+// Holds a group near a defensive position while it gathers strength. Periodic
+// updates may promote its units into another fight task once the configured
+// strength is reached or a task of the checked type exists.
 class CDefendTask final: public ISquadTask {
 public:
+	// position is in world coordinates; check is the task type that can trigger
+	// early promotion, promote is the type created, and maxPower is scaled by
+	// powerMod to set the group's strength threshold.
 	CDefendTask(ITaskModule* mgr, const springai::AIFloat3& position,
 				FightType check, FightType promote, float maxPower, float powerMod);
 	virtual ~CDefendTask();

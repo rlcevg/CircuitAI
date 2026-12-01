@@ -14,6 +14,9 @@
 
 namespace circuit {
 
+// Shared radar/sonar construction behavior. isSensor identifies an existing
+// friendly sensor of the relevant type; before construction starts, Update
+// cancels this plan if one is already within 500 world units.
 class ISensorTask: public IBuilderTask {
 public:
 	ISensorTask(ITaskModule* mgr, Priority priority, std::function<bool (CCircuitDef*)> isSensor,

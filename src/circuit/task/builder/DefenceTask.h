@@ -12,6 +12,9 @@
 
 namespace circuit {
 
+// Constructs a defensive structure. Once construction has a target, enemy
+// influence can raise its priority and effective task cost to attract more
+// builders; completion accounts for its defence point and may queue reclaim.
 class CBDefenceTask final: public IBuilderTask {
 public:
 	CBDefenceTask(ITaskModule* mgr, Priority priority,

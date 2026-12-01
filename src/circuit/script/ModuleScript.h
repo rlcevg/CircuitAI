@@ -20,6 +20,8 @@ namespace circuit {
 
 class CCircuitUnit;
 
+// Dispatches optional unit and persistence hooks in a manager script module.
+// The manager and resolved AngelScript functions are borrowed.
 class IModuleScript: public IScript {
 public:
 	IModuleScript(CScriptManager* scr, IModule* mod);
@@ -29,8 +31,13 @@ protected:
 	void InitModule(asIScriptModule* mod);
 
 public:
+	// Forward unit lifecycle notifications to the script when implemented.
+	// usage tells the script how this manager classified the unit; it is not
+	// the unit's engine definition ID.
 	void UnitAdded(CCircuitUnit* unit, IModule::UseAs usage);
 	void UnitRemoved(CCircuitUnit* unit, IModule::UseAs usage);
+	// Forward the supplied streams to optional script persistence hooks. The
+	// script must read and write its own data in a compatible order.
 	void Load(std::istream& is);
 	void Save(std::ostream& os) const;
 

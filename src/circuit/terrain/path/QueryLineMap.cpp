@@ -34,7 +34,8 @@ bool CQueryLineMap::IsSafeLine(const AIFloat3& startPos, const AIFloat3& endPos)
 {
 	int2 start(startPos.x / squareSize, startPos.z / squareSize);
 	int2 end(endPos.x / squareSize, endPos.z / squareSize);
-	// All octant line draw
+	// Walk a grid approximation of the segment (all-octant Bresenham line algorithm).
+	// Start is skipped; only the cells visited by this single line are tested.
 	const int dx =  abs(end.x - start.x), sx = start.x < end.x ? 1 : -1;
 	const int dy = -abs(end.y - start.y), sy = start.y < end.y ? 1 : -1;
 	int err = dx + dy;  // error value e_xy

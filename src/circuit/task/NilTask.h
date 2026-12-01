@@ -12,6 +12,8 @@
 
 namespace circuit {
 
+// Placeholder for units without managed work. Unlike IdleTask it does not
+// enqueue the unit for automatic reassignment or maintain an assignee set.
 class CNilTask final: public IUnitTask {
 public:
 	CNilTask(ITaskModule* mgr);

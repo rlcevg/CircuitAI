@@ -178,6 +178,8 @@ void CEnemyUnit::UpdateInRadarData(const AIFloat3& p)
 	CTerrainData::CorrectPosition(data.pos);
 
 	// IsNeutral works in los or radar, @see rts/ExternalAI/AICallback.cpp CAICallback::IsUnitNeutral
+	// NEUTRAL and IGNORE share a bit. Updating neutrality changes IsIgnore()
+	// too. When the bit is set, keep the cached velocity.
 	unit->IsNeutral() ? SetNeutral() : ClearNeutral();
 	if (IsIgnore()) {
 		return;

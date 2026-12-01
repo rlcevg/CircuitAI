@@ -23,6 +23,10 @@ class CMapManager;
 class CCircuitUnit;
 class IMainJob;
 
+// Estimates danger on the terrain-sector grid from known enemy contacts.
+// Separate layers model danger to air, surface, amphibious and swimming
+// units, plus decloaking and shields. Role-specific layers allow different
+// damage estimates for different kinds of friendly unit.
 class CThreatMap final {
 public:
 	friend class CInitScript;
@@ -32,21 +36,33 @@ public:
 
 	void ReadConfig();
 	void InitRanges();
+	// Allocate roleSize role slots. Roles in modRoles get their own layers;
+	// remaining slots refer to one shared default layer.
 	void Init(const int roleSize, std::set<CCircuitDef::RoleT>&& modRoles);
 	void CopyDefs(CCircuitAI* ally);
 
 	void EnqueueUpdate();
 	bool IsUpdating() const { return isUpdating; }
 
+	// Initialize/update a contact's cached range and threat estimates. NewEnemy
+	// supplies an estimate for an unidentified radar contact until its unit
+	// definition becomes known.
 	void SetEnemyUnitRange(CEnemyUnit* e) const;
 	void SetEnemyUnitThreat(CEnemyUnit* e) const;
 	void NewEnemy(CEnemyUnit* e) const;
 
+	// Positions must be valid world coordinates inside the map. SetThreatType
+	// selects a unit's role and movement layer for repeated GetThreatAt(pos)
+	// calls. Each map publication resets that selection to the default surface
+	// layer. The overload taking a unit selects its layer on every call.
 	float GetBuilderThreatAt(const springai::AIFloat3& position) const;
 	void SetThreatType(CCircuitUnit* unit);
 	float GetThreatAt(const springai::AIFloat3& position) const;
 	float GetThreatAt(CCircuitUnit* unit, const springai::AIFloat3& position) const;
 
+	// Borrowed buffers from the currently published threat data. A subsequent
+	// update can replace and later reuse them; callers must not retain them as
+	// permanent snapshots.
 	float* GetAirThreatArray(CCircuitDef::RoleT type) { return pThreatData.load()->roleThreatPtrs[type]->airThreat.data(); }
 	float* GetSurfThreatArray(CCircuitDef::RoleT type) { return pThreatData.load()->roleThreatPtrs[type]->surfThreat.data(); }
 	float* GetAmphThreatArray(CCircuitDef::RoleT type) { return pThreatData.load()->roleThreatPtrs[type]->amphThreat.data(); }
@@ -55,6 +71,8 @@ public:
 	int GetThreatMapWidth() const { return width; }
 	int GetThreatMapHeight() const { return height; }
 
+	// Estimate a friendly unit's fighting power from its damage and current
+	// health plus shield contribution. It is a heuristic, not hit points or DPS.
 	float GetUnitPower(CCircuitUnit* unit) const;
 	int GetSquareSize() const { return squareSize; }
 	int GetMapSize() const { return mapSize; }

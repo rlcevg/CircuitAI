@@ -217,6 +217,10 @@ void CDefendTask::Merge(ISquadTask* task)
 
 bool CDefendTask::FindTarget()
 {
+	// Select reachable contacts supported by allied defensive influence. The
+	// acceptable threat grows near base; category and weapon checks follow.
+	// Bind the nearest accepted contact and collect accepted positions for pathing.
+	// Return false only when no positions survived the checks.
 	CCircuitAI* circuit = manager->GetCircuit();
 	CMap* map = circuit->GetMap();
 	CTerrainManager* terrainMgr = circuit->GetTerrainManager();
@@ -317,6 +321,8 @@ bool CDefendTask::FindTarget()
 
 void CDefendTask::ApplyTargetPath(const CQueryPathMulti* query)
 {
+	// Follow selected world-space waypoints at the slowest squad speed; an
+	// empty result enters the defence fallback sequence.
 	pPath = query->GetPathInfo();
 
 	if (!pPath->posPath.empty()) {
@@ -328,6 +334,9 @@ void CDefendTask::ApplyTargetPath(const CQueryPathMulti* query)
 
 void CDefendTask::FallbackFrontPos()
 {
+	// Try front-line positions first, then base. If both queries fail, issue
+	// direct fight orders toward the task position at the squad's slowest speed.
+	// Nonempty paths of at most two nodes are retained without activation.
 	CCircuitAI* circuit = manager->GetCircuit();
 	circuit->GetMilitaryManager()->FillFrontPos(leader, urgentPositions);
 	if (urgentPositions.empty()) {

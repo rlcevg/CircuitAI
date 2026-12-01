@@ -21,6 +21,9 @@ class CFactoryData;
 class CSRepairTask;
 
 namespace TaskS {
+	// Descriptors for work assigned to factories and static assistants. Use the
+	// helper matching the intended type: service descriptors initialize only the
+	// fields consumed by that type in CFactoryManager::Enqueue.
 	struct SRecruitTask {
 		CRecruitTask::RecruitType type;
 		CRecruitTask::Priority priority;
@@ -39,6 +42,8 @@ namespace TaskS {
 		int timeout;
 	};
 
+	// position and radius (world units) limit which capable factory can take
+	// the order; this does not bind the task to one particular factory.
 	static inline SRecruitTask Recruit(CRecruitTask::RecruitType type,
 			CRecruitTask::Priority priority, CCircuitDef* buildDef,
 			const springai::AIFloat3& position, float radius)
@@ -91,6 +96,9 @@ namespace TaskS {
 	}
 } // namespace TaskS
 
+// Selects production for factories and work for their static assistants.
+// Recruitment creates mobile units; service tasks repair, reclaim, patrol or
+// wait. Economy and military managers supply the resource and role demand.
 class CFactoryManager final: public ITaskModule {
 public:
 	friend class CFactoryScript;
@@ -167,20 +175,32 @@ public:
 	bool CanEnqueueTask() const { return factoryTasks.size() < factories.size() * 2; }
 	const std::vector<CRecruitTask*>& GetTasks() const { return factoryTasks; }
 	bool IsAssistRequired() const { return isAssistRequired; }
+	// The script decides when/if to switch production facilities. Once the
+	// time condition becomes true it is cached until ApplySwitchFrame resets it.
 	void ApplySwitchFrame();
 	bool IsSwitchTime();
 	void RaiseSwitchTime() { isSwitchTime = true; }
 	bool IsSwitchAllowed(CCircuitDef* facDef) const;
+	// Find a factory that can use more static assistants ("nanos"), counting
+	// nanoQueued as already planned. Returns nullptr when none qualifies.
 	CCircuitUnit* NeedUpgrade(unsigned int nanoQueued);
+	// Prefer non-T1 factories whose movement area contains position's sector;
+	// a null area passes this test. Search T1 factories only if none qualifies.
+	// This is not a path search. Distance is X/Z; nullptr means no match.
 	CCircuitUnit* GetClosestFactory(const springai::AIFloat3& position);
 //	CCircuitDef* GetClosestDef(springai::AIFloat3& position, CCircuitDef::RoleT role);
 
+	// Havens are fallback positions. The unit overload screens movement areas;
+	// the position overload picks by distance alone. Both return the invalid
+	// position sentinel when no suitable haven exists.
 	springai::AIFloat3 GetClosestHaven(CCircuitUnit* unit) const;
 	springai::AIFloat3 GetClosestHaven(const springai::AIFloat3& position) const;
 
 	const SSideInfo& GetSideInfo() const;
 	const std::vector<SSideInfo>& GetSideInfos() const { return sideInfos; }
 
+	// Propose a builder or combat recruitment task for this factory, or nullptr.
+	// isActive affects production choices for lower-priority factories.
 	CRecruitTask* UpdateBuildPower(CCircuitUnit* builder, bool isActive);
 	CRecruitTask* UpdateFirePower(CCircuitUnit* builder, bool isActive);
 	bool IsHighPriority(CAllyUnit* unit) const;
@@ -207,6 +227,9 @@ public:
 
 	// Script-hooks
 	const SFactoryDef* GetFactoryDef(CCircuitDef* facDef) const;
+	// Return the configured weights for AIR/LAND/WATER and tier. Entries line
+	// up with SFactoryDef::buildDefs; nullptr means the definition, surface or
+	// tier was not found. The returned vector belongs to this manager.
 	const std::vector<float>* GetTierWeights(CCircuitDef* facDef, int surfType, int tier) const;
 
 private:

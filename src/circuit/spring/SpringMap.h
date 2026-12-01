@@ -16,11 +16,16 @@ struct SSkirmishAICallback;
 
 namespace circuit {
 
+// Owns the generated Map wrapper; the direct C callback is borrowed.
 class CMap final {
 public:
 	CMap(const struct SSkirmishAICallback* clb, springai::Map* m);
 	~CMap();
 
+	// For the five grids below, the direct callbacks fill caller-owned
+	// vectors in place and avoid the generated Map methods' temporary
+	// arrays and returned vector allocations. An empty vector is sized
+	// from the engine. A nonempty vector keeps its size and limits the copy.
 	void GetHeightMap(FloatVec& outHeightMap) const;
 	void GetSlopeMap(FloatVec& outSlopeMap) const;
 
@@ -28,11 +33,15 @@ public:
 	void GetSonarMap(IntVec& sonarMap) const;
 	void GetLosMap(IntVec& losMap) const;
 
+	// Map width/height are in map squares (one square is SQUARE_SIZE world
+	// units); elevation coordinates and result use world units.
 	float GetElevationAt(float x, float z) const { return map->GetElevationAt(x, z); }
 	int GetWidth() const { return map->GetWidth(); }
 	int GetHeight() const { return map->GetHeight(); }
 	const char* GetName() const { return map->GetName(); }
 
+	// facing is an engine build-facing value. The engine performs its own
+	// placement checks; this wrapper does not reserve the site.
 	bool IsPossibleToBuildAt(springai::UnitDef* unitDef, const springai::AIFloat3& pos, int facing) const {
 		return map->IsPossibleToBuildAt(unitDef, pos, facing);
 	}
@@ -47,6 +56,9 @@ public:
 	float GetTidalStrength() const { return map->GetTidalStrength(); }
 
 	float GetExtractorRadius(springai::Resource* resource) { return map->GetExtractorRadius(resource); }
+	// Leave spots unchanged if the float count is not divisible by three.
+	// Otherwise replace them with X/Z world coordinates and the estimated
+	// extractor yield in Y, used to compare spots.
 	void GetResourceMapSpotsPositions(springai::Resource* resource, F3Vec& spots) const;
 	void GetResourceMap(springai::Resource* resource, ShortVec& metalMap) const;
 	float GetMaxResource(springai::Resource* resource) { return map->GetMaxResource(resource); }

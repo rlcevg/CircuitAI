@@ -30,6 +30,7 @@ void IWaitTask::AssignTo(CCircuitUnit* unit)
 {
 	IUnitTask::AssignTo(unit);
 
+	// Unlike the base assignment, start the timeout while the unit waits.
 	lastTouched = manager->GetCircuit()->GetLastFrame();
 }
 
@@ -53,6 +54,8 @@ void IWaitTask::Start(CCircuitUnit* unit)
 	if (cmdSize == 0) {
 		return;
 	}
+	// ALT removes matching command types; CONTROL selects the factory build
+	// queue rather than commands for newly produced units.
 	std::vector<float> params;
 	params.reserve(cmdSize);
 	for (int commandIdx = 0; commandIdx < cmdSize; ++commandIdx) {

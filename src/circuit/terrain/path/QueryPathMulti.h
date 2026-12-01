@@ -12,6 +12,8 @@
 
 namespace circuit {
 
+// Request for a route to an acceptable position near any of several targets.
+// Target positions are copied, then may be clamped during processing.
 class CQueryPathMulti: public IPathQuery {
 public:
 	CQueryPathMulti(const CPathFinder& pathfinder, int id);
@@ -23,7 +25,8 @@ public:
 
 	void Prepare();
 
-	// Process Data
+	// Mutable references are used by the search worker after Prepare creates
+	// pPath; callers should not modify the query while it is processing.
 	springai::AIFloat3& GetStartPosRef() { return startPos; }
 	F3Vec& GetTargetsRef() { return targets; }
 	CPathInfo& GetPathInfoRef() { return *pPath; }
@@ -37,7 +40,8 @@ public:
 	const bool IsWithGoal() const { return isWithGoal; }
 	const float GetMaxThreat() const { return maxThreat; }
 
-	// Result
+	// After READY, inspect the path for success; pathCost is a search score,
+	// not an elapsed time. An empty path means no route was produced.
 	const std::shared_ptr<CPathInfo>& GetPathInfo() const { return pPath; }
 	const float GetPathCost() const { return pathCost; }
 

@@ -13,6 +13,9 @@
 
 namespace circuit {
 
+// Plans terrain work at a position or around a target unit. The current
+// CmdTerraform wrapper is empty, so constructing its payload does not by
+// itself send the custom terrain command to the engine.
 class CBTerraformTask final: public IBuilderTask {
 public:
 	CBTerraformTask(ITaskModule* mgr, Priority priority, CCircuitUnit* target, SResource cost = {1.f, 0.f}, int timeout = 0);

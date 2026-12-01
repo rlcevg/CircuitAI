@@ -16,6 +16,9 @@ struct SSkirmishAICallback;
 
 namespace circuit {
 
+// Combines the generated C++ callback with direct C calls for queries where
+// this class reuses buffers or needs a count without allocating wrappers.
+// Neither callback pointer is owned here; Init supplies the direct callback.
 class COOAICallback final {
 public:
 	COOAICallback(springai::OOAICallback* clb);
@@ -38,11 +41,19 @@ public:
 
 	std::vector<springai::Unit*> GetTeamUnits() const { return callback->GetTeamUnits(); }
 
+	// These queries reuse scratch vectors; a later query on this object may
+	// overwrite their contents. Unit-pointer results contain generated wrappers
+	// that callers must delete or transfer to an owner before losing them.
+	// For *In queries, pos and radius use world units. spherical selects 3D
+	// distance when true, X/Z distance when false; the engine includes each
+	// unit's radius in the test.
 	const std::vector<springai::Unit*>& GetFriendlyUnits();
 	const std::vector<springai::Unit*>& GetFriendlyUnitsIn(const springai::AIFloat3& pos, float radius, bool spherical = true);
 	bool IsFriendlyUnitsIn(const springai::AIFloat3& pos, float radius, bool spherical = true) const;
 	const std::vector<int>& GetFriendlyUnitIdsIn(const springai::AIFloat3& pos, float radius, bool spherical = true);
 
+	// The ordinary engine callbacks require direct line of sight. Enabling
+	// engine cheats bypasses that sensor check.
 	const std::vector<springai::Unit*>& GetEnemyUnits();
 	const std::vector<springai::Unit*>& GetEnemyUnitsIn(const springai::AIFloat3& pos, float radius, bool spherical = true);
 	bool IsEnemyUnitsIn(const springai::AIFloat3& pos, float radius, bool spherical = true) const;
@@ -65,6 +76,7 @@ public:
 	bool IsFeatures() const;
 	bool IsFeaturesIn(const springai::AIFloat3& pos, float radius, bool spherical = true) const;
 
+	// Thin direct-C queries avoid constructing a wrapper for each lookup.
 	int Unit_GetDefId(int unitId) const;
 	bool Unit_HasCommands(int unitId) const;
 

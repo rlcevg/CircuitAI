@@ -65,10 +65,13 @@ class ITaskModule;
 class CDGunAction;
 class ITravelAction;
 
+// A team-owned unit combines its engine wrapper with task and action state.
 class CCircuitUnit final: public CAllyUnit, public CActionList {
 public:
 	friend class CInitScript;
 
+	// Progress within the current task. This is separate from an action's
+	// state: tasks decide the goal; actions carry out movement or other work.
 	enum class ETaskState: char {NONE = 0, ASSIGN, START, TRAVEL, EXECUTE, STOP};
 
 	CCircuitUnit(const CCircuitUnit& that) = delete;
@@ -76,6 +79,8 @@ public:
 	CCircuitUnit(CCircuitAI* circuit, Id unitId, springai::Unit* unit, CCircuitDef* cdef);
 	virtual ~CCircuitUnit();
 
+	// The task/module manages membership; this setter also resets task state
+	// and records the current frame.
 	void SetTask(IUnitTask* task);
 	void SetTaskFrame(int frame) { taskFrame = frame; }
 	int GetTaskFrame() const { return taskFrame; }
@@ -83,9 +88,13 @@ public:
 	void SetManager(ITaskModule* mgr) { manager = mgr; }
 	ITaskModule* GetManager() const { return manager; }
 
+	// Current connected terrain area for this unit's movement type. The
+	// pointer is borrowed and may be null; terrain updates replace area data.
 	void SetArea(terrain::SArea* area) { this->area = area; }
 	terrain::SArea* GetArea() const { return area; }
 
+	// The action list owns pushed actions. ClearAct deletes the list and
+	// clears the convenience pointers returned by GetDGunAct/GetTravelAct.
 	void ClearAct();
 	void PushDGunAct(CDGunAction* action);
 	CDGunAction* GetDGunAct() const { return dgunAct; }
@@ -98,9 +107,13 @@ public:
 	void SetAllowedToJump(bool value) { isAllowedToJump = value; }
 	bool IsAllowedToJump() const { return isAllowedToJump; }
 
+	// Record a failure at the given simulation frame. Reset the count after a
+	// gap of at least three seconds. Report stuck above twice TASK_RETRIES.
 	bool IsMoveFailed(int frame);
 	bool IsStuck() const { return isStuck; }
 
+	// Request one forced task update at the given frame. A pending request is
+	// not replaced; IsForceUpdate consumes a positive frame once it is reached.
 	void ForceUpdate(int frame);
 	bool IsForceUpdate(int frame);
 
@@ -117,7 +130,10 @@ public:
 	bool IsDGunHigh() const;
 	bool IsDisarmed(int frame);
 	bool IsWeaponReady(int frame);
+	// Requires a manual-fire weapon. Ready means it has reloaded, its energy
+	// cost is below the available energy, and any required stockpile has ammo.
 	bool IsDGunReady(int frame, float energy);
+	// Requires a shield. Returns true above the given fraction of maximum charge.
 	bool IsShieldCharged(float percent);
 	bool IsJumpReady();
 	bool IsJumping();
@@ -127,35 +143,52 @@ public:
 	float GetBuildSpeed();
 	float GetWorkerTime();
 	float GetDGunRange();
+	// Health fraction adjusted downward for capture progress; not a percentage
+	// in the 0..100 range and can be negative while capture is progressing.
 	float GetHealthPercent();
 
 	springai::Command* GetCurrentCommand() const { return command; }
 
+	// Commands below forward to the engine unless noted otherwise. Positions and
+	// radii use world units; timeout is an absolute simulation frame. options
+	// is a bitmask of engine command options (for example SHIFT queues an order).
+	// For CmdRemove, ALT interprets params as command IDs rather than tags;
+	// CONTROL targets the factory build queue.
 	void CmdRemove(std::vector<float>&& params, short options = 0);
 	void CmdMoveTo(const springai::AIFloat3& pos, short options = 0, int timeout = INT_MAX);
+	// The jump command is currently disabled, so this method sends nothing.
 	void CmdJumpTo(const springai::AIFloat3& pos, short options = 0, int timeout = INT_MAX);
 	void CmdFightTo(const springai::AIFloat3& pos, short options = 0, int timeout = INT_MAX);
 	void CmdPatrolTo(const springai::AIFloat3& pos, short options = 0, int timeout = INT_MAX);
 	void CmdAttackGround(const springai::AIFloat3& pos, short options = 0, int timeout = INT_MAX);
+	// The wanted-speed and set-target command wrappers are currently disabled.
 	void CmdWantedSpeed(float speed = NO_SPEED_LIMIT);
 	void CmdStop(short options = 0, int timeout = INT_MAX);
 	void CmdSetTarget(CEnemyInfo* enemy);
 	void CmdCloak(bool state);
-	void CmdFireAtRadar(bool state);
+	void CmdFireAtRadar(bool state);  // currently disabled
 	void CmdFindPad(int timeout = INT_MAX);
+	// These five game-specific custom command wrappers are currently disabled.
 	void CmdManualFire(short options = 0, int timeout = INT_MAX);
 	void CmdAirManualFire(const springai::AIFloat3& pos, short options = 0, int timeout = INT_MAX);
 	void CmdPriority(float value);
 	void CmdMiscPriority(float value);
 	void CmdAirStrafe(float value);
+	// BAR priority is separate: this wrapper sends a custom command on change.
 	void CmdBARPriority(float value);
+	// Currently a no-op: the custom terraform command call is disabled.
 	void CmdTerraform(std::vector<float>&& params);
+	// Self-destruct and wait are toggle commands. These wrappers compare the
+	// requested state with local state/current command before issuing a toggle.
 	void CmdSelfD(bool state);
 	bool IsInSelfD() const { return isSelfD; }
 	void CmdWait(bool state);
 	void RemoveWait();
 	bool IsWaiting() const;
 	void CmdRepair(CAllyUnit* target, short options = 0, int timeout = INT_MAX);
+	// buildDef is the unit type to construct; buildPos is its world position
+	// and facing is the engine's building orientation. Issuing the order sets
+	// this unit's task state to EXECUTE; it does not prove construction began.
 	void CmdBuild(CCircuitDef* buildDef, const springai::AIFloat3& buildPos, int facing, short options = 0, int timeout = INT_MAX);
 	void CmdReclaimEnemy(CEnemyInfo* enemy, short options = 0, int timeout = INT_MAX);
 	void CmdReclaimUnit(CAllyUnit* toReclaim, short options = 0, int timeout = INT_MAX);
@@ -166,6 +199,9 @@ public:
 	void CmdSetMoveState(CCircuitDef::MoveT state);
 	void TrySetMoveState(CCircuitDef::MoveT state);  // safe CmdSetMoveState
 
+	// Attack the enemy unit. With isGround, aim at its cached position.
+	// position is an approach waypoint. isStatic affects units configured to
+	// switch on or off. The tile overload also records the target tile.
 	void Attack(CEnemyInfo* enemy, bool isGround, int timeout);
 	void Attack(const springai::AIFloat3& position, CEnemyInfo* enemy, bool isGround, bool isStatic, int timeout);
 	void Attack(const springai::AIFloat3& position, CEnemyInfo* enemy, int tile, bool isGround, bool isStatic, int timeout);

@@ -12,12 +12,16 @@ struct SSkirmishAICallback;
 
 namespace circuit {
 
+// Non-owning direct callback access to a unit's current command queue.
 class CUnitAPI final {
 public:
 	CUnitAPI(const struct SSkirmishAICallback* clb, int sAIId);
 	~CUnitAPI();
 
+	// Zero means an empty or unavailable queue.
 	int GetCMDQueueSize(int unitId);
+	// commandIdx is a queue index (zero is the front). A zero result can mean
+	// CMD_STOP, an unavailable queue, or an invalid index.
 	int GetCMD(int unitId, int commandIdx = 0);
 
 private:

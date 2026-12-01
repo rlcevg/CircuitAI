@@ -12,6 +12,9 @@
 
 namespace circuit {
 
+// Construct a geothermal generator at a specific spot. The task marks the
+// spot and terrain footprint unavailable while planned, and releases them if
+// the unstarted plan is canceled.
 class CBGeoTask final: public IBuilderTask {
 public:
 	CBGeoTask(ITaskModule* mgr, Priority priority,

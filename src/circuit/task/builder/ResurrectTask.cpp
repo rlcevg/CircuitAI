@@ -50,6 +50,7 @@ void CBResurrectTask::AssignTo(CCircuitUnit* unit)
 {
 	IBuilderTask::AssignTo(unit);
 
+	// Start the task timeout while the unit is assigned.
 	lastTouched = manager->GetCircuit()->GetLastFrame();
 }
 
@@ -102,7 +103,7 @@ bool CBResurrectTask::Reevaluate(CCircuitUnit* unit)
 	}
 
 	/*
-	 * Update reclaim position
+	 * Look for reclaimable enemies and a nearby resurrection target.
 	 */
 	const int frame = circuit->GetLastFrame();
 	const AIFloat3& pos = unit->GetPos(frame);
@@ -134,7 +135,8 @@ bool CBResurrectTask::Reevaluate(CCircuitUnit* unit)
 		Resource* metalRes = circuit->GetEconomyManager()->GetMetalRes();
 		for (Feature* feature : features) {
 			AIFloat3 featPos = feature->GetPosition();
-			CTerrainManager::CorrectPosition(featPos);  // Impulsed flying feature
+			// Physics can send a feature such as a wreck past the map edge.
+			CTerrainManager::CorrectPosition(featPos);
 			if (!terrainMgr->CanReachAtSafe2(unit, featPos, unit->GetCircuitDef()->GetBuildDistance())) {
 				continue;
 			}

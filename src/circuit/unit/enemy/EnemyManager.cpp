@@ -122,13 +122,17 @@ void CEnemyManager::UpdateEnemyDatas(CQuadField& quadField)
 		enemyDying.clear();
 	}
 
-	// stagger the Update's
-	// -1 is for threat-draw and k-means frame
+	// Spread contact updates across frames, reserving one frame of the
+	// threat update period for threat drawing and grouping.
 	unsigned int n = (enemyUpdates.size() / (THREAT_UPDATE_RATE - 1)) + 1;
 
+	// This clock starts on radar loss, not LOS loss; a subsequent radar entry
+	// clears it. The condition below does not test the current LOS flag.
 	const int maxFrame = circuit->GetLastFrame() - FRAMES_PER_SEC * 60 * 20;
 	while ((enemyIterator < enemyUpdates.size()) && (n != 0)) {
 		CEnemyUnit* enemy = enemyUpdates[enemyIterator];
+		// DYING is checked first, so a contact with both DYING and DEAD set
+		// skips deletion in this pass.
 		if (enemy->IsDying()) {
 			++enemyIterator;
 			continue;
@@ -146,6 +150,7 @@ void CEnemyManager::UpdateEnemyDatas(CQuadField& quadField)
 			continue;
 		}
 
+		// Keep the last cached contact data when neither sensor currently sees it.
 		if (enemy->IsInRadarOrLOS()) {
 			const AIFloat3& pos = enemy->GetUnit()->GetPos();
 			if (CTerrainData::IsNotInBounds(pos)) {  // NOTE: Unit id validation. No EnemyDestroyed sometimes apparently
@@ -188,6 +193,9 @@ void CEnemyManager::PrepareUpdate()
 {
 	CMapManager* mapMgr = circuit->GetMapManager();
 
+	// MapManager's hostile list includes known attackers and unknown radar
+	// contacts; peaceful means a known non-attacker, not necessarily neutral.
+	// Snapshot filtering can hide a contact without removing its cached record.
 	hostileDatas.clear();
 	hostileDatas.reserve(mapMgr->GetHostileUnits().size() + mapMgr->GetEnemyFakes().size());
 	for (auto& kv : mapMgr->GetHostileUnits()) {
@@ -259,6 +267,9 @@ bool CEnemyManager::UnitInLOS(CEnemyUnit* data, CCircuitDef::Id unitDefId)
 
 std::pair<CEnemyUnit*, bool> CEnemyManager::RegisterEnemyUnit(ICoreUnit::Id unitId, bool isInLOS)
 {
+	// The second result distinguishes the new-contact LOS case where the
+	// engine reports no definition (false) from other paths (true). It is not
+	// a general success flag: a true result can also have a null pointer.
 	// NOTE: Authority change issue: EnemyUnit already registered by oldOwner,
 	//       may result in consecutive RegisterEnemyUnit call
 	CEnemyUnit* data = GetEnemyUnit(unitId);
@@ -275,6 +286,9 @@ std::pair<CEnemyUnit*, bool> CEnemyManager::RegisterEnemyUnit(ICoreUnit::Id unit
 	}
 	bool isIgnore = e->GetRulesParamFloat("ignoredByAI", 0.f) > 0.f;
 
+	// Radar alone can create a contact with no definition. CEnemyUnit treats an
+	// unknown type as a possible attacker and the map assigns fallback threat
+	// and range until a later LOS event supplies the definition.
 	CCircuitDef* cdef = nullptr;
 	if (isInLOS) {
 		CCircuitDef::Id unitDefId = circuit->GetCallback()->Unit_GetDefId(unitId);
@@ -463,10 +477,13 @@ void CEnemyManager::ReadConfig()
 	maxAAThreat = (thr1 - thr0) / (SQUARE(size1) - SQUARE(size0)) * (mapSize - SQUARE(size0)) + thr0;
 }
 
-/*
- * 2d only, ignores y component.
- * @see KAIK/AttackHandler::KMeansIteration for general reference
- */
+// One k-means-style grouping step, using X/Z distance. Choose up to 32 groups
+// based on contact count, assign each snapshot to its nearest existing center,
+// then average positions and aggregate cost and influence. Run one iteration
+// per update. Empty groups use the first hostile snapshot's position if
+// available, then the first peaceful snapshot's position, then the previous
+// enemy position.
+// @see KAIK/AttackHandler::KMeansIteration for general reference
 void CEnemyManager::KMeansIteration()
 {
 	SGroupData& groupData = *GetNextGroupData();
@@ -539,6 +556,8 @@ void CEnemyManager::KMeansIteration()
 				float num = std::max(1, numUnitsAssignedToMean[meanIndex]);
 				eg.pos += enemy.pos / num;
 
+				// Fake contacts contribute to the estimates, but have no engine
+				// unit ID for downstream code to target.
 				if (!enemy.IsFake()) {
 					eg.units.push_back(enemy.id);
 				}
@@ -573,6 +592,8 @@ void CEnemyManager::KMeansIteration()
 	}
 	groupData.enemyPos /= newK;
 
+	// Cache indices into the group array for callers that need weakest, strongest,
+	// or second-strongest influence without sorting it again.
 	std::sort(indices.begin(), indices.end(), [&newMeans](int idxA, int idxB) {
 		return newMeans[idxA].influence < newMeans[idxB].influence;
 	});

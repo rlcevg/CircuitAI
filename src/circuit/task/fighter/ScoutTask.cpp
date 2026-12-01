@@ -112,6 +112,10 @@ void CScoutTask::OnRearmStart(CCircuitUnit* unit)
 
 void CScoutTask::Execute(CCircuitUnit* unit, bool isUpdating)
 {
+	// Target selection has three outcomes: attack a chosen enemy now; request
+	// a path toward candidate enemy positions; or scout elsewhere. isUpdating
+	// lets the fallback keep its current destination when the relevant position
+	// remains safe.
 	if (unit->Blocker() != nullptr) {
 		return;  // Do not interrupt current action
 	}
@@ -155,6 +159,10 @@ void CScoutTask::Execute(CCircuitUnit* unit, bool isUpdating)
 
 bool CScoutTask::FindTarget(CCircuitUnit* unit, const AIFloat3& pos)
 {
+	// pos is the scout's world position. Filter contacts by how many tasks
+	// already target them, threat, reachability, speed and weapon compatibility.
+	// Select a nearby radar or line-of-sight contact, or collect positions for pathfinding.
+	// Returns true if either a target or candidate position is available.
 	CCircuitAI* circuit = manager->GetCircuit();
 	CMap* map = circuit->GetMap();
 	CTerrainManager* terrainMgr = circuit->GetTerrainManager();
@@ -173,7 +181,8 @@ bool CScoutTask::FindTarget(CCircuitUnit* unit, const AIFloat3& pos)
 	float maxThreat = 0.f;
 	float minPower = maxPower;
 
-	SetTarget(nullptr);  // make adequate enemy->GetTasks().size()
+	// Remove this task's old binding before using task counts to screen targets.
+	SetTarget(nullptr);
 	CEnemyInfo* bestTarget = nullptr;
 	CEnemyInfo* worstTarget = nullptr;
 	enemyPositions.clear();
@@ -265,6 +274,8 @@ bool CScoutTask::FindTarget(CCircuitUnit* unit, const AIFloat3& pos)
 		bestTarget = worstTarget;
 	}
 
+	// A directly attackable target takes precedence over pathing toward the
+	// accumulated candidate positions.
 	if (bestTarget != nullptr) {
 		SetTarget(bestTarget);
 		return true;
@@ -275,6 +286,9 @@ bool CScoutTask::FindTarget(CCircuitUnit* unit, const AIFloat3& pos)
 
 void CScoutTask::ApplyTargetPath(const CQueryPathMulti* query, bool isUpdating)
 {
+	// The retained query identifies the scout and selected path. If it has no
+	// waypoint, isUpdating tells the fallback whether it may keep its current
+	// scouting destination after its threat check.
 	const std::shared_ptr<CPathInfo>& pPath = query->GetPathInfo();
 	CCircuitUnit* unit = query->GetUnit();
 
@@ -292,6 +306,8 @@ void CScoutTask::FallbackScout(CCircuitUnit* unit, bool isUpdating)
 	CTerrainManager* terrainMgr = circuit->GetTerrainManager();
 	CThreatMap* threatMap = circuit->GetThreatMap();
 	const AIFloat3& pos = unit->GetPos(circuit->GetLastFrame());
+	// Check the destination while traveling; otherwise check the unit's current
+	// position before deciding whether to keep the previous destination.
 	const AIFloat3& threatPos = unit->GetTravelAct()->IsActive() ? position : pos;
 	// NOTE: Use max(unit_threat, THREAT_MIN) for no-weapon scouts
 	bool proceed = isUpdating && (threatMap->GetThreatAt(unit, threatPos) < std::max(threatMap->GetUnitPower(unit), THREAT_MIN) * powerMod);
@@ -319,6 +335,8 @@ void CScoutTask::FallbackScout(CCircuitUnit* unit, bool isUpdating)
 
 void CScoutTask::ApplyScoutPath(const CQueryPathSingle* query)
 {
+	// Use paths longer than two grid nodes. For shorter or empty results, pause
+	// the travel action and issue a direct engine move toward the chosen position.
 	const std::shared_ptr<CPathInfo>& pPath = query->GetPathInfo();
 	CCircuitUnit* unit = query->GetUnit();
 

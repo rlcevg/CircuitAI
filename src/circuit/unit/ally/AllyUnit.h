@@ -15,6 +15,8 @@ namespace circuit {
 class CCircuitDef;
 class IUnitTask;
 
+// A friendly unit known to the ally team. CCircuitUnit extends this for units
+// controlled by this AI; units controlled by allies need not have a task.
 class CAllyUnit: public ICoreUnit {
 public:
 	CAllyUnit(const CAllyUnit& that) = delete;
@@ -24,6 +26,9 @@ public:
 
 	CCircuitDef* GetCircuitDef() const { return circuitDef; }
 	IUnitTask* GetTask() const { return task; }
+	// Cache the engine position for the last requested simulation frame and
+	// clamp X and Z to terrain bounds. A later call for a different frame replaces
+	// the value behind the returned reference.
 	const springai::AIFloat3& GetPos(int frame);
 	const springai::AIFloat3& GetLastPos() const { return position; }
 

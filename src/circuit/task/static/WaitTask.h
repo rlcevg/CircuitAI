@@ -12,6 +12,7 @@
 
 namespace circuit {
 
+// Timed wait for static units; stop controls whether queued commands are removed.
 class CSWaitTask final: public IWaitTask {
 public:
 	CSWaitTask(ITaskModule* mgr, bool stop, int timeout);

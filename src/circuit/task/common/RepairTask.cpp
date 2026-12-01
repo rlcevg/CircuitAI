@@ -76,6 +76,8 @@ void IRepairTask::RemoveAssignee(CCircuitUnit* unit)
 
 void IRepairTask::Start(CCircuitUnit* unit)
 {
+	// If no target ID is set, find a unit to assist and record its ID and metal
+	// cost. The mobile and static Start methods continue execution.
 	if (targetId == -1) {
 		CAllyUnit* repTarget = FindUnitToAssist(unit);
 		if (repTarget == nullptr) {
@@ -149,6 +151,8 @@ bool IRepairTask::Execute(CCircuitUnit* unit)
 
 void IRepairTask::SetRepTarget(CAllyUnit* unit)
 {
+	// Keep the target ID so repair can find allied units that lack a team-unit
+	// wrapper. Unfinished repair targets also supply a build definition.
 	if (unit != nullptr) {
 		CCircuitAI* circuit = manager->GetCircuit();
 		target = circuit->GetTeamUnit(unit->GetId());  // can be nullptr, using targetId

@@ -12,6 +12,9 @@
 
 namespace circuit {
 
+// Construct a metal extractor at a specific metal-spot ID. The task reserves
+// the spot locally and its terrain footprint; cancellation of an unstarted
+// plan releases those reservations. Assignment also considers builder safety.
 class CBMexTask final: public IBuilderTask {
 public:
 	CBMexTask(ITaskModule* mgr, Priority priority,

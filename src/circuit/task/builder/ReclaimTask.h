@@ -12,6 +12,8 @@
 
 namespace circuit {
 
+// Mobile-builder reclaim with reachability, safety and metal-storage checks.
+// Unit targets are registered with the builder manager to prevent duplicate work.
 class CBReclaimTask final: public IReclaimTask {
 public:
 	CBReclaimTask(ITaskModule* mgr, Priority priority,

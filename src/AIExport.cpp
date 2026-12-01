@@ -13,11 +13,15 @@
 #include <stdexcept>
 #include <map>
 
+// The engine identifies each AI instance by skirmishAIId. Keep its AI and
+// generated callback wrapper alive until the corresponding release call.
 static std::map<int, circuit::CCircuitAI*> myAIs;
 static std::map<int, springai::OOAICallback*> myAICallbacks;
 
 const static int ERROR_SHIFT = 100;
 
+// Translate C++ exceptions to return values at the C interface. Integer
+// exceptions pass through unchanged. The other handlers use codes 102 to 105.
 #define CATCH_CPP_AI_EXCEPTION(RETURN_VAR)					\
 	catch (int err) {										\
 		RETURN_VAR = err;									\
@@ -61,6 +65,7 @@ EXPORT(int) release(int skirmishAIId) {
 		circuit::CCircuitAI* ai = myAIs[skirmishAIId];
 		myAIs.erase(skirmishAIId);
 
+		// The AI can use its wrapper during destruction, so destroy it first.
 		delete ai;
 		delete clb;
 

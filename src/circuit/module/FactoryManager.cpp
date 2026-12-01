@@ -306,6 +306,10 @@ void CFactoryManager::InitHandlers()
 
 void CFactoryManager::ReadConfig()
 {
+	// Resolve per-side assistant definitions, production multipliers, unit
+	// behavior (including main role and attributes), and factory build choices
+	// from the combined setup configuration. The first listed role is the main
+	// role; invalid names are logged and skipped where checked below.
 	const Json::Value& root = circuit->GetSetupManager()->GetConfig();
 	const std::string& cfgName = circuit->GetSetupManager()->GetConfigName();
 
@@ -1432,6 +1436,9 @@ void CFactoryManager::DisableFactory(CCircuitUnit* unit)
 
 IUnitTask* CFactoryManager::DefaultMakeTask(CCircuitUnit* unit)
 {
+	// Static assistants can repair, reclaim or wait. Factories take a compatible
+	// queued recruit task or request a new order. The script hook can call this
+	// policy. MakeTask uses it automatically when the hook is absent.
 	const IUnitTask* task = nullptr;
 
 	if (unit->GetCircuitDef()->IsAssist()) {
@@ -1456,6 +1463,9 @@ IUnitTask* CFactoryManager::DefaultMakeTask(CCircuitUnit* unit)
 
 IUnitTask* CFactoryManager::CreateFactoryTask(CCircuitUnit* unit)
 {
+	// Air factories wait when air production is disabled. Otherwise try builder
+	// production first, then combat production if the economy can support it.
+	// If neither is suitable, return a short wait task for the caller to assign.
 	if (unit->GetCircuitDef()->GetMobileId() < 0) {
 		if (circuit->GetEnemyManager()->IsAirValid()) {
 			if (validAir.find(unit) == validAir.end()) {
@@ -1495,6 +1505,11 @@ IUnitTask* CFactoryManager::CreateFactoryTask(CCircuitUnit* unit)
 
 IUnitTask* CFactoryManager::CreateAssistTask(CCircuitUnit* unit)
 {
+	// Scan nearby friendlies. Prefer the eligible unfinished unit with the
+	// least estimated build time remaining among those scanned, then a damaged
+	// finished unit. When metal is empty, stop the scan at the first eligible
+	// damaged finished unit. With no target, reclaim only if metal is empty,
+	// features are in range, and there is no resurrection task in the area.
 	CEconomyManager* economyMgr = circuit->GetEconomyManager();
 	bool isMetalEmpty = economyMgr->IsMetalEmpty();
 	CAllyUnit* repairTarget = nullptr;
@@ -1607,6 +1622,11 @@ std::pair<CCircuitDef*, bool> CFactoryManager::GetLastRequiredDef(CCircuitDef::I
 
 CFactoryManager::SRecruitDef CFactoryManager::RequiredFireDef(CCircuitUnit* builder, bool isActive)
 {
+	// Choose a combat unit this factory can produce. Filter candidates by
+	// availability, energy, terrain and enemy reachability; then combine the
+	// factory's tier weights with the military manager's response priorities.
+	// Existing batches can be reused; otherwise draw from weighted candidates.
+	// A result ID of -1 means no definition was selected.
 	auto it = factoryDefs.find(builder->GetCircuitDef()->GetId());
 	if (it == factoryDefs.end()) {
 		return {-1};
@@ -1624,6 +1644,9 @@ CFactoryManager::SRecruitDef CFactoryManager::RequiredFireDef(CCircuitUnit* buil
 	const AIFloat3& pos = builder->GetPos(frame);
 
 	const int iS = terrainMgr->GetSectorIndex(pos);
+	// Skip this check for the first ten minutes or while metal storage is full.
+	// Otherwise require a usable movement area with a known enemy, or a unit
+	// without a movement-area restriction.
 	auto isEnemyInArea = [&](CCircuitDef* bd) {
 		if (isMetalFull || (frame < FRAMES_PER_SEC * 60 * 10)) {  // TODO: Change to minimum required army power
 			return true;
@@ -1743,6 +1766,9 @@ CFactoryManager::SRecruitDef CFactoryManager::RequiredFireDef(CCircuitUnit* buil
 
 const std::vector<float>& CFactoryManager::GetFacTierProbs(const SFactoryDef& facDef) const
 {
+	// Select a configured production-weight table for air pressure, water or
+	// land. The effective income and energy condition choose its tier; weights
+	// in the returned vector correspond to facDef.buildDefs by index.
 	CEconomyManager* economyMgr = circuit->GetEconomyManager();
 	const float metalIncome = std::min(economyMgr->GetAvgMetalIncome(), economyMgr->GetAvgEnergyIncome()) * economyMgr->GetEcoFactor();
 	const bool isWaterMap = circuit->GetTerrainManager()->IsWaterMap();

@@ -24,6 +24,9 @@ class CAllyTeam;
 class IMainJob;
 class CCircuitUnit;
 
+// Loads the selected AI profile and coordinates starting position, base
+// location and commander setup for one AI instance. SetupData holds the
+// parsed game-wide setup and ally-team/start-region objects it consults.
 class CSetupManager final {
 public:
 	friend class CInitScript;
@@ -50,6 +53,10 @@ public:
 	~CSetupManager();
 	void DisabledUnits();
 
+	// Load each named JSON part from the profile directory, falling back to the
+	// base config directory for missing parts. When game_config is enabled the
+	// game-side configuration is tried first. A start-script JSON override is
+	// applied after loading. Keep the config open while using GetConfig().
 	bool OpenConfig(const std::string& profile, const std::vector<std::string>& parts);
 	void CloseConfig();
 	const Json::Value& GetConfig() const { return *config; }
@@ -59,6 +66,9 @@ public:
 	bool HasStartBoxes() const;
 	bool CanChooseStartPos() const;
 
+	// Select a candidate within the allied start region using the requested
+	// strategy. SetStartPos sets both the initial start and current base;
+	// later base relocation can change basePos without changing startPos.
 	void PickStartPos(StartPosType type);
 	void SetStartPos(const springai::AIFloat3& pos) { startPos = basePos = pos; }
 	const springai::AIFloat3& GetStartPos() const { return startPos; }
@@ -71,6 +81,7 @@ public:
 	const springai::AIFloat3& GetEnergyBase2() const { return energyBase2; }
 	const springai::AIFloat3& GetSmallEnergyPos() const { return smallEnergyPos; }
 	void FindNewBase(CCircuitUnit* unit);
+	// Register before FindStart publishes the starting position to callbacks.
 	void ExecOnFindStart(StartFunc& func) { startFuncs.push_back(func); }
 
 	bool PickCommander();

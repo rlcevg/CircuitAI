@@ -5,6 +5,9 @@
 #include "economy.as"
 
 
+// Factory-manager hooks for the bundled dev profile. Task selection and
+// factory choice delegate to native defaults; this script adds opening queues
+// and the timing/resource gates for switching factory types.
 namespace Factory {
 
 enum Attr {
@@ -73,6 +76,8 @@ void AiUnitAdded(CCircuitUnit@ unit, Unit::UseAs usage)
 			ai.GetCircuitDef(spam[i]).SetIgnore(true);
 	}
 
+	// Resolve each opening role to an available unit type. Queue the requested
+	// count for factories that can build that type within 64 world units in X/Z.
 	const array<Opener::SO>@ opener = Opener::GetOpener(facDef);
 	if (opener is null)
 		return;
@@ -112,6 +117,8 @@ void AiSave(OStream& ostream)
 /*
  * New factory switch condition; switch event is also based on eco + caretakers.
  */
+// Measure the interval from lastSwitchFrame, an absolute simulation frame.
+// When it elapses, choose the randomized interval for the next switch cycle.
 bool AiIsSwitchTime(int lastSwitchFrame)
 {
 	if (lastSwitchFrame + switchInterval <= ai.frame) {
@@ -121,6 +128,8 @@ bool AiIsSwitchTime(int lastSwitchFrame)
 	return false;
 }
 
+// Request factory assistance if neither the army-value nor stored-metal
+// condition allows a switch.
 bool AiIsSwitchAllowed(CCircuitDef@ facDef)
 {
 	const bool isOK = (aiMilitaryMgr.armyCost > 1.2f * facDef.costM * aiFactoryMgr.GetFactoryCount())
@@ -129,6 +138,8 @@ bool AiIsSwitchAllowed(CCircuitDef@ facDef)
 	return isOK;
 }
 
+// pos is the candidate world position. isStart uses opening weights instead of
+// switch weights. If a candidate exists, isReset restarts the early non-air preference.
 CCircuitDef@ AiGetFactoryToBuild(const AIFloat3& in pos, bool isStart, bool isReset)
 {
 	return aiFactoryMgr.DefaultGetFactoryToBuild(pos, isStart, isReset);

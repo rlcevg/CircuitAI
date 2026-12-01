@@ -13,6 +13,10 @@
 
 namespace circuit {
 
+// Builder guard/assist task for a team-unit VIP. The target is kept by ID so
+// it can be looked up each time; the task aborts when that unit disappears.
+// isInterrupt permits reevaluation for other work. Without it, timeout starts
+// on assignment and guard work is not reselected by that reevaluation path.
 class CBGuardTask final: public IBuilderTask {
 public:
 	CBGuardTask(ITaskModule* mgr, Priority priority,

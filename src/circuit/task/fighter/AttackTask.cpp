@@ -237,6 +237,11 @@ void CAttackTask::OnUnitIdle(CCircuitUnit* unit)
 
 void CAttackTask::FindTarget()
 {
+	// Screen known enemy groups for influence and reachability, then screen
+	// individual contacts for speed, category and weapon compatibility. Choose
+	// the smallest weighted distance among the contacts considered. Once a
+	// group with influence of at least one-eighth of the scaled squad power
+	// produces the best candidate so far, skip later groups below that cutoff.
 	CCircuitAI* circuit = manager->GetCircuit();
 	CMap* map = circuit->GetMap();
 	CInfluenceMap* inflMap = circuit->GetInflMap();
@@ -280,7 +285,7 @@ void CAttackTask::FindTarget()
 			}
 			const AIFloat3& ePos = enemy->GetPos();
 			const AIFloat3& eVel = enemy->GetVel();
-			if ((eVel.SqLength2D() >= maxSpeed)/* && (eVel.dot2D(pos - ePos) < 0)*/) {  // speed and direction
+			if ((eVel.SqLength2D() >= maxSpeed)/* && (eVel.dot2D(pos - ePos) < 0)*/) {  // speed only; direction check disabled
 				continue;
 			}
 
@@ -334,6 +339,8 @@ void CAttackTask::FindTarget()
 
 void CAttackTask::ApplyTargetPath(const CQueryPathSingle* query)
 {
+	// A successful waypoint result is shared at the slowest squad speed;
+	// without one, try a front-line position instead.
 	pPath = query->GetPathInfo();
 
 	if (!pPath->posPath.empty()) {
@@ -345,6 +352,9 @@ void CAttackTask::ApplyTargetPath(const CQueryPathSingle* query)
 
 void CAttackTask::FallbackFrontPos()
 {
+	// Fallback order: try front-line defence positions, then the base, then
+	// stop units if neither path exists. A one/two-node path is retained but
+	// not activated; longer results are shared with the squad.
 	CCircuitAI* circuit = manager->GetCircuit();
 	circuit->GetMilitaryManager()->FillFrontPos(leader, urgentPositions);
 	if (urgentPositions.empty()) {

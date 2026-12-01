@@ -159,6 +159,9 @@ bool CCircuitUnit::IsForceUpdate(int frame)
 
 void CCircuitUnit::ManualFire(CEnemyInfo* target, int timeout)
 {
+	// Choose the manual-fire path for the unit type. The d-gun branch fires at
+	// a cloaked target's position. Other branches use game-specific wrappers,
+	// some disabled in this build. timeout is an absolute engine frame.
 	TRY_UNIT(manager->GetCircuit(), this,
 		if (circuitDef->HasDGun()) {
 			if (target->GetUnit()->IsCloaked()) {  // los-cheat related
@@ -195,6 +198,8 @@ bool CCircuitUnit::IsDisarmed(int frame)
 
 bool CCircuitUnit::IsWeaponReady(int frame)
 {
+	// Cache once per frame: planes use a game-provided no-ammunition flag,
+	// whereas other units compare the representative weapon's reload frame.
 	if (ammoFrame != frame) {
 		ammoFrame = frame;
 		if (circuitDef->IsPlane()) {
@@ -474,6 +479,9 @@ void CCircuitUnit::TrySetMoveState(CCircuitDef::MoveT state)
 
 void CCircuitUnit::Attack(CEnemyInfo* enemy, bool isGround, int timeout)
 {
+	// Melee units request a jump or move before queueing an attack, but the jump
+	// wrapper is currently disabled. Others attack directly. A fight order toward
+	// the last target position follows either path.
 	target = enemy;
 	TRY_UNIT(manager->GetCircuit(), this,
 		const AIFloat3& pos = enemy->GetPos();
@@ -508,6 +516,9 @@ void CCircuitUnit::Attack(CEnemyInfo* enemy, bool isGround, int timeout)
 
 void CCircuitUnit::Attack(const AIFloat3& pos, CEnemyInfo* enemy, bool isGround, bool isStatic, int timeout)
 {
+	// Request an approach to pos before attacking enemy; the melee jump wrapper
+	// is currently disabled. isGround attacks the cached enemy position instead
+	// of naming the unit; isStatic affects configured on/off units.
 	TRY_UNIT(manager->GetCircuit(), this,
 		if (circuitDef->IsAttrMelee()) {
 			if (IsJumpReady()) {

@@ -21,6 +21,9 @@ public:
 	CKMeansCluster(const springai::AIFloat3& initPos);
 	~CKMeansCluster();
 
+	// Run one assignment/update step, not a full convergence loop. positions
+	// must be nonempty and newK positive. Distance uses X/Z; updated means
+	// average all three coordinates. A zero result is replaced by positions[0].
 	void Iteration(const std::vector<springai::AIFloat3>& positions, int newK);
 	const std::vector<springai::AIFloat3>& GetMeans() const { return means; }
 

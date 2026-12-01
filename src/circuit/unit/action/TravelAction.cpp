@@ -77,6 +77,8 @@ int ITravelAction::CalcSpeedStep(CCircuitAI* circuit, float& stepSpeed)
 	int pathMaxIndex = pPath->posPath.size() - 1;
 
 //	int lastStep = pathIterator;
+	// Skip ahead in fixed increments while the next waypoint is closer. This
+	// lets the unit recover when it is already past part of the stored path.
 	float sqDistToStep = pos.SqDistance2D(pPath->posPath[pathIterator]);
 	int step = std::min(pathIterator + increment, pathMaxIndex);
 	float sqNextDistToStep = pos.SqDistance2D(pPath->posPath[step]);
@@ -96,6 +98,8 @@ int ITravelAction::CalcSpeedStep(CCircuitAI* circuit, float& stepSpeed)
 	}
 	lastSector = pPath->path[pathIterator + pPath->start];
 
+	// Advance if close enough to the current waypoint. At the final step,
+	// finish and request a final order only if the unit still has commands.
 	if ((int)sqDistToStep <= minSqDist) {
 		pathIterator = step;
 		if (pathIterator == pathMaxIndex) {

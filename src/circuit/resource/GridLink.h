@@ -10,6 +10,9 @@
 
 namespace circuit {
 
+// Common state for a planned energy-grid connection, whether it joins metal
+// spots within a cluster or connects two clusters. These flags are maintained
+// by the planner and build tasks; they do not themselves issue orders.
 class IGridLink {
 protected:
 	IGridLink();

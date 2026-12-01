@@ -14,7 +14,8 @@ namespace circuit {
 
 class CBlockCircle final: public IBlockMask {
 public:
-	// ssize - struct size
+	// radius is the reservation radius and ssize is the footprint size. offset
+	// shifts the reservation center relative to the footprint. All use placement cells.
 	CBlockCircle(const int2& offset, int radius, const int2& ssize,
 				 SBlockingMap::StructType structType = SBlockingMap::StructType::UNKNOWN, int ignoreMask = 0);
 	virtual ~CBlockCircle();

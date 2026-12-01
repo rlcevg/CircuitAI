@@ -176,6 +176,10 @@ void IFighterTask::SetTarget(CEnemyInfo* enemy)
 
 void IFighterTask::Attack(CCircuitUnit* unit, const int frame)
 {
+	// A task-wide timer allows a repeat after three seconds. Before then, skip
+	// the attack if the unit already records this target and influence-map cell.
+	// Planes and large height differences call for a direct attack. Otherwise,
+	// choose a stand-off position based on weapon range and sight radius.
 	assert((unit->GetTravelAct() != nullptr) && (GetTarget() != nullptr));
 
 	if (unit->Blocker() != nullptr) {

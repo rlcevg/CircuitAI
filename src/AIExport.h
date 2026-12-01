@@ -31,7 +31,10 @@ struct SSkirmishAICallback;
 //		const char* engineVersionString, int engineVersionNumber,
 //		const char* aiInterfaceShortName, const char* aiInterfaceVersion);
 
-// team instance functions
+// init creates the AI instance and its callback wrapper. release destroys
+// both. handleEvent forwards engine events by topic, including the separate
+// EVENT_INIT and EVENT_RELEASE notifications. skirmishAIId identifies the
+// AI instance. The engine treats nonzero return values as errors.
 EXPORT(int) init(int skirmishAIId, const struct SSkirmishAICallback* innerCallback);
 EXPORT(int) release(int skirmishAIId);
 EXPORT(int) handleEvent(int skirmishAIId, int topic, const void* data);

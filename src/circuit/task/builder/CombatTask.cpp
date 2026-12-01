@@ -57,6 +57,9 @@ void CCombatTask::Update()
 
 void CCombatTask::Execute(CCircuitUnit* unit)
 {
+	// Refresh the target binding before deciding whether to attack or move
+	// toward a position extrapolated from the target's velocity. The lead is
+	// capped at 300 world units and clamped to the map.
 	CCircuitAI* circuit = manager->GetCircuit();
 	const int frame = circuit->GetLastFrame();
 	const AIFloat3& pos = unit->GetPos(frame);

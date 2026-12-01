@@ -49,6 +49,8 @@ void CIdleTask::Start(CCircuitUnit* unit)
 
 void CIdleTask::Update()
 {
+	// Work through a snapshot over multiple updates; removal also erases
+	// a unit from the snapshot so it cannot be reassigned after leaving.
 	if (updateUnits.empty()) {
 		updateUnits = units;  // copy units
 		updateSlice = updateUnits.size() / TEAM_SLOWUPDATE_RATE;
@@ -60,7 +62,8 @@ void CIdleTask::Update()
 	while (it != updateUnits.end()) {
 		CCircuitUnit* ass = *it;
 
-		// get rid of delayed by engine UnitIdle event from previous task
+		// Allow 20 frames after the task change before reassigning, so a
+		// delayed UnitIdle event from the previous task does not disrupt it.
 		if (frame < ass->GetTaskFrame() + 20) {
 			++it;
 			continue;

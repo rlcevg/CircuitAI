@@ -12,6 +12,9 @@
 
 namespace circuit {
 
+// Opportunistically capture an eligible nearby unit within range (in world
+// units). Selecting a target blocks later actions until the next scan, when
+// this action clears and reevaluates the blocking flag.
 class CCaptureAction final: public IUnitAction {
 public:
 	CCaptureAction(CCircuitUnit* owner, float range);

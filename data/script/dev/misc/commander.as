@@ -9,6 +9,8 @@ string corcom("corcom");
 }
 
 
+// An opener is a sequence of desired unit roles, not concrete unit names.
+// Factory::AiUnitAdded resolves each role to a buildable definition later.
 namespace Opener {
 
 class SO {  // SOrder
@@ -21,6 +23,7 @@ class SO {  // SOrder
 	uint count;
 }
 
+// weight controls the relative chance of choosing this sequence for a factory.
 class SQueue {
 	SQueue(float w, array<SO>& in o) {
 		weight = w;
@@ -31,6 +34,8 @@ class SQueue {
 	array<SO> orders;
 }
 
+// factory maps a factory definition name to weighted sequences; def is the
+// fallback sequence for unlisted factories or a failed weighted selection.
 class SOpener {
 	SOpener(dictionary f, array<SO>& in d) {
 		factory = f;
@@ -79,6 +84,8 @@ SOpener@ GetOpenInfo()
 	);
 }
 
+// Choose a weighted factory-specific opening; use the default if none is
+// configured or the weighted choice fails.
 const array<SO>@ GetOpener(const CCircuitDef@ facDef)
 {
 	SOpener@ open = GetOpenInfo();

@@ -28,6 +28,9 @@ class CCircuitAI;
 class IScript;
 #endif
 
+// Owns the AngelScript engine for one AI instance, loads named script
+// modules, and supplies execution contexts used to call script functions.
+// A context is the engine's state for one call, including arguments/results.
 class CScriptManager final {
 public:
 	static std::string initName;
@@ -46,13 +49,23 @@ private:
 	void Init();
 	void Release();
 public:
+	// Create and compile module modname from filename in the profile subdir.
+	// When enabled and available, game-provided scripts take precedence over
+	// AI-installed scripts. Returns false on lookup or compilation failure.
 	bool Load(const char* modname, const std::string& subdir, const std::string& filename);
 	asIScriptEngine* GetEngine() const { return engine; }
+	// Look up the exact AngelScript declaration in mod. The returned function
+	// belongs to the module; nullptr means the declaration was not found.
 	asIScriptFunction* GetFunc(asIScriptModule* mod, const char* decl);
+	// RequestContext obtains a context; PrepareContext also selects func.
+	// ReturnContext returns it to the engine's pool for reuse, while
+	// ReleaseContext releases it instead. Do not use a context after either.
 	asIScriptContext* RequestContext();  // thread
 	asIScriptContext* PrepareContext(asIScriptFunction* func);
 	void ReturnContext(asIScriptContext* ctx);
 	void ReleaseContext(asIScriptContext* ctx);
+	// Execute a prepared context. False includes script exceptions and other
+	// results that did not finish; the caller still must return or release ctx.
 	bool Exec(asIScriptContext* ctx);
 
 private:

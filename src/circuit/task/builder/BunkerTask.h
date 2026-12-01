@@ -12,6 +12,8 @@
 
 namespace circuit {
 
+// Heavy-defence construction using the shared builder-task behavior. The
+// BUNKER type lets the manager select and track it separately from other work.
 class CBBunkerTask final: public IBuilderTask {
 public:
 	CBBunkerTask(ITaskModule* mgr, Priority priority,

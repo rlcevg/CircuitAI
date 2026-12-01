@@ -12,6 +12,9 @@
 
 namespace circuit {
 
+// Assigns resurrection-capable builders to restore wrecks in an area. A zero
+// radius or invalid position selects a map-wide order; timeout is in frames.
+// Reevaluation can redirect a builder to nearby targets before issuing orders.
 class CBResurrectTask final: public IBuilderTask {
 public:
 	CBResurrectTask(ITaskModule* mgr, Priority priority, const springai::AIFloat3& position,

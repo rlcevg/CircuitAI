@@ -33,6 +33,13 @@ class CThreatMap;
 class CCircuitAI;
 #endif
 
+// Builds queries against CircuitAI's coarse terrain grid. This is the AI's
+// planning layer; issuing the resulting waypoints and actual unit movement
+// are separate operations performed through the engine.
+//
+// A path-grid cell is one terrain sector (squareSize world units). Movement
+// arrays use the same cells with an extra blocked border on every side. Their
+// X/Y coordinates correspond to world X/Z, not world height.
 class CPathFinder {
 public:
 	struct SMoveData {
@@ -40,14 +47,21 @@ public:
 	};
 	using PathCallback = std::function<void (const IPathQuery* query)>;
 
+	// terrainData must outlive the pathfinder. Allocate one independent search
+	// workspace for each scheduler worker, indexed by its worker number.
 	CPathFinder(terrain::CTerrainData* terrainData, int numThreads);
 	virtual ~CPathFinder();
 
+	// After terrain changes, rebuild the inactive movement arrays using the
+	// new areas and placement reservations, then publish them for new queries.
 	void UpdateAreaUsers(CTerrainManager* terrainMgr);
 	void SetAreaUpdated(bool value) { isAreaUpdated = value; }
 
 	const terrain::SAreaData* GetAreaData() const { return areaData; }
 
+	// A move node is an integer grid index encoded in a void* for MicroPather;
+	// it is an identifier, not a pointer to an object. Move coordinates include
+	// the border; path coordinates and path indices do not.
 	void* MoveXY2MoveNode(int x, int y) const;
 	void MoveNode2MoveXY(void* node, int* x, int* y) const;
 	springai::AIFloat3 MoveNode2Pos(void* node) const;
@@ -60,19 +74,67 @@ public:
 	void PathIndex2MoveXY(int index, int* x, int* y) const;
 	springai::AIFloat3 PathIndex2Pos(int index) const;
 
+	// Create a query and call RunQuery to execute it. Positions and maxRange
+	// are in world units. The single-target search measures its stopping radius
+	// from the target cell, discarding the fractional part of maxRange divided
+	// by squareSize. With 32-unit cells, a range of 95 gives a radius of 2 cells.
+	// A radius of zero produces no path, even if start and target share a cell.
+	// The worker calls hitTest(candidate, target) with unbordered path-grid
+	// coordinates. Return true to accept the candidate. nullptr accepts all
+	// candidates tested.
+	// The search clamps the query's stored start and end positions to map bounds.
+	// maxThreat excludes neighbors whose threat exceeds it. minThreat is
+	// subtracted from the threat penalty, with a floor of zero. endPosOnly
+	// keeps just the final world waypoint and still returns the full grid path.
 	std::shared_ptr<IPathQuery> CreatePathSingleQuery(CCircuitUnit* unit, CThreatMap* threatMap,
 			const springai::AIFloat3& startPos, const springai::AIFloat3& endPos, float maxRange,
 			NSMicroPather::HitFunc&& hitTest = nullptr, float minThreat = 0.f, float maxThreat = std::numeric_limits<float>::max(), bool endPosOnly = false);
+	// Divide maxRange in world units by squareSize and truncate to get the
+	// radius in cells. Search for an endpoint on a grid ring near that radius
+	// around each target. hitTest filters ring cells as in the single-target
+	// query. withGoal adds each target cell without asking hitTest. A range
+	// smaller than one cell yields no path.
 	std::shared_ptr<IPathQuery> CreatePathMultiQuery(CCircuitUnit* unit, CThreatMap* threatMap,
 			const springai::AIFloat3& startPos, float maxRange, const F3Vec& possibleTargets,
 			NSMicroPather::HitFunc&& hitTest = nullptr, bool withGoal = false, float maxThreat = std::numeric_limits<float>::max(), bool endPosOnly = false);
+	// Search toward the supplied path-grid indices or a cell beside endPos.
+	// cdef determines the movement type and footprint width. The route is
+	// returned as grid indices.
 	std::shared_ptr<IPathQuery> CreatePathWideQuery(CCircuitUnit* unit, const CCircuitDef* cdef,
 			const springai::AIFloat3& startPos, const springai::AIFloat3& endPos, const IndexVec& targets);
+	// startPos must already be in bounds. The start cell receives zero cost
+	// even if it is blocked or above maxThreat. The search only enters passable
+	// neighbors at or below maxThreat.
 	std::shared_ptr<IPathQuery> CreateCostMapQuery(CCircuitUnit* unit, CThreatMap* threatMap,
 			const springai::AIFloat3& startPos, float maxThreat = std::numeric_limits<float>::max());
+	// startPos.y helps select the movement and threat layers. Supply both
+	// segment endpoints separately to CQueryLineMap::IsSafeLine.
 	std::shared_ptr<IPathQuery> CreateLineMapQuery(CCircuitUnit* unit, CThreatMap* threatMap,
 			const springai::AIFloat3& startPos);
 
+	// SINGLE, MULTI, WIDE and COST queries run on a worker; their completion
+	// job marks the query READY before invoking the callback. Scheduler jobs
+	// hold weak query references, so retain the query until completion. LINE is
+	// used synchronously and is not dispatched by RunQuery.
+	//
+	// In this example, pending is a std::shared_ptr<IPathQuery> stored by the
+	// caller. Include QueryPathSingle.h where the callback is implemented.
+	//   auto* finder = circuit->GetPathfinder();
+	//   auto* threatMap = circuit->GetThreatMap();
+	//   auto* scheduler = circuit->GetScheduler().get();
+	//   pending = finder->CreatePathSingleQuery(unit, threatMap, from, to, range);
+	//   finder->RunQuery(scheduler, pending, [](const IPathQuery* result) {
+	//       const auto* single = static_cast<const CQueryPathSingle*>(result);
+	//       const auto& path = single->GetPathInfo();
+	//       if (path->path.empty()) return;  // no route was produced
+	//       // Consume path->posPath here, or keep the shared path if needed.
+	//   });
+	// The callback runs from the scheduler's completion processing, not the
+	// worker search. Releasing pending early can suppress work or completion.
+	// The query borrows the unit and map arrays: retaining it does not keep the
+	// unit alive or freeze movement/threat buffers across later map updates.
+	// For a production caller, see IBuilderTask::UpdatePath and ApplyPath in
+	// task/builder/BuilderTask.cpp; ITravelAction turns the waypoints into orders.
 	void RunQuery(CScheduler* scheduler, const std::shared_ptr<IPathQuery>& query, PathCallback&& onComplete = nullptr);
 
 	int GetSquareSize() const { return squareSize; }

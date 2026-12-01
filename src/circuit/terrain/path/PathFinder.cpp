@@ -55,8 +55,10 @@ CPathFinder::CPathFinder(CTerrainData* terrainData, int numThreads)
 	squareSize   = terrainData->convertStoP;
 	pathMapXSize = terrainData->sectorXSize;
 	pathMapYSize = terrainData->sectorZSize;
-	moveMapXSize = pathMapXSize + 2;  // +2 for passable edges (blocked border)
-	moveMapYSize = pathMapYSize + 2;  // +2 for passable edges (blocked border)
+	// The blocked border lets MicroPather use fixed neighbor offsets for real
+	// edge cells. A step outside the path grid hits a blocked cell.
+	moveMapXSize = pathMapXSize + 2;
+	moveMapYSize = pathMapYSize + 2;
 
 	micropathers.reserve(numThreads);
 	for (int i = 0; i < numThreads; ++i) {
@@ -143,6 +145,8 @@ void CPathFinder::UpdateAreaUsers(CTerrainManager* terrainMgr)
 	}
 	isAreaUpdated = true;
 
+	// Count fine placement cells in each coarse path cell. Existing structures
+	// and reserved extractor/geothermal sites get different movement costs.
 	std::fill(blockArray.begin(), blockArray.end(), SBlockCount{0, 0});
 	const int granularity = squareSize / (SQUARE_SIZE * 2);
 	const SBlockingMap::SM notIgnore = STRUCT_BIT(MEX) | STRUCT_BIT(GEO);
@@ -391,6 +395,9 @@ CPathFinder::MoveType CPathFinder::GetMoveType(const CCircuitDef* cdef, float el
 
 CostFunc CPathFinder::GetMoveFun(MoveType mt, const CCircuitDef* cdef, float*& outMoveArray) const
 {
+	// The movement array marks blocked cells and placement costs. The returned
+	// function supplies an additional terrain preference based on the unit's
+	// movement type, slope and (for some units) elevation or water.
 	SMobileType::Id mobileTypeId = cdef->GetMobileId();
 
 	const std::vector<SSector>& sectors = areaData->sector;
@@ -470,6 +477,10 @@ CostFunc CPathFinder::GetMoveFun(MoveType mt, const CCircuitDef* cdef, float*& o
 
 CostFunc CPathFinder::GetThreatFun(MoveType mt, const CCircuitDef* cdef, CThreatMap* threatMap, float*& outThreatArray) const
 {
+	// Select the layer for the movement type chosen above. CLOAK uses decloaker
+	// coverage; UNDERWATER takes precedence when start-position Y is negative
+	// and the unit lacks sonar stealth, even if it is invisible. Other types use
+	// air/surface/water danger.
 	float* threatArray;
 	CostFunc threatFun;
 	switch (mt) {
@@ -681,9 +692,8 @@ void CPathFinder::FindBestPath(IPathQuery* query, NSMicroPather::CMicroPather* m
 	CPathInfo& iPath = q->GetPathInfoRef();
 	float& pathCost = q->GetPathCostRef();
 
-	// <maxRange> must always be >= squareSize, otherwise
-	// <radius> will become 0 and the write to offsets[0]
-	// below is undefined
+	// A smaller range would yield a zero radius; leave the prepared result
+	// empty rather than indexing an empty offsets array below.
 	if (maxRange < float(squareSize)) {
 		return;
 	}
@@ -696,7 +706,10 @@ void CPathFinder::FindBestPath(IPathQuery* query, NSMicroPather::CMicroPather* m
 	std::vector<std::pair<int, int> > offsets;
 	std::vector<int> xend;
 
-	// make a list with the points that will count as end nodes
+	// Build a ring of grid offsets around each target. A valid ring point is a
+	// possible place to stop within range; hitTest can reject positions that
+	// cannot interact with that target. Target cells are tracked separately for
+	// the search heuristic and deduplicated before the ring is expanded.
 	std::vector<void*>& endNodes = micropather->endNodes;  // NOTE: micro-opt
 //	endNodes.reserve(possibleTargets.size() * radius * 10);
 
@@ -791,7 +804,7 @@ void CPathFinder::FindBestPath(IPathQuery* query, NSMicroPather::CMicroPather* m
 			}
 		}
 		if (isWithGoal) {
-			endNodes.push_back(MoveXY2MoveNode(x, y));  // in case hitTest rejected nodes on radius
+			endNodes.push_back(MoveXY2MoveNode(x, y));  // Add the target cell without hitTest, in case it rejected the radius nodes.
 		}
 	}
 	for (void* node : nodeTargets) {
@@ -813,6 +826,11 @@ void CPathFinder::FindBestPath(IPathQuery* query, NSMicroPather::CMicroPather* m
 
 void CPathFinder::MakePathWide(IPathQuery* query, NSMicroPather::CMicroPather* micropather)
 {
+	// Convert existing path-grid targets to padded move nodes and deduplicate
+	// them with temporary node flags. Also add cells next to endPos. The wide
+	// search uses movement cost only; unlike ordinary queries it has no threat
+	// array. The search clears flags for its final end-node list; if it adjusts
+	// a border goal, the original border node's flag can remain set.
 	CQueryPathWide* q = static_cast<CQueryPathWide*>(query);
 	q->Prepare();
 

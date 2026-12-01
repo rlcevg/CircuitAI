@@ -223,6 +223,13 @@ bool CMetalData::IsWalkable(int xSlope, int ySlope) const
 
 void CMetalData::MakeResourcePoints(CMap* map, Resource* res, F3Vec& vectoredSpots)
 {
+	// Estimate extractor sites when the game has no spot list or the profile
+	// requests recalculation.
+	// Each resource-map cell covers 2x2 engine map squares. First sum the raw
+	// values within an extractor's radius at every cell, then repeatedly select
+	// a highest-yield cell, remove its covered resources, and update nearby
+	// sums. This greedy process prevents the same resource being counted for
+	// multiple selected spots; it does not solve a global placement optimum.
 	map->GetResourceMap(res, metalMap);
 
 	int mapWidth = map->GetWidth() / 2;
@@ -256,6 +263,9 @@ void CMetalData::MakeResourcePoints(CMap* map, Resource* res, F3Vec& vectoredSpo
 
 	std::vector<int> xend(doubleRadius + 1);
 
+	// For each row of the circular extractor footprint, xend gives its
+	// horizontal half-width in resource-map cells. The sliding-window loops
+	// below use these widths to update sums without rescanning each full disk.
 	for (int a = 0; a < doubleRadius + 1; a++) {
 		float z = a - xtractorRadius;
 		float floatsqrradius = squareRadius;
@@ -651,7 +661,7 @@ void CMetalData::TriangulateGraph(const std::vector<double>& coords,
 void CMetalData::MakeConvexHull(const std::vector<double>& coords,
 		std::function<void (std::size_t A, std::size_t B)> addEdge)
 {
-	// !!! Graham scan !!!
+	// Graham-scan ordering; the hull pruning step below is disabled.
 	// Coord system:  *-----x
 	//                |
 	//                |
@@ -721,7 +731,7 @@ void CMetalData::MakeConvexHull(const std::vector<double>& coords,
 //	}
 	size_t M = N;  // FIXME: Remove. Hull through all points
 
-	// draw convex hull
+	// Start the open chain at the last sorted point, then visit points 1 to M-1.
 	size_t start = points[0].id, end;
 	for (size_t i = 1; i < M; ++i) {
 		end = points[i].id;

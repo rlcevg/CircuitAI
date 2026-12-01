@@ -76,6 +76,8 @@ public:
 	CEncloseCircle();
 	~CEncloseCircle();
 
+	// Find the smallest circle enclosing the nonempty set of points in X/Z.
+	// The center has Y = 0, and a single point gives radius 0.
 	void MakeCircle(const std::vector<springai::AIFloat3>& points);
 	const springai::AIFloat3& GetCenter() const { return center; }
 	float GetRadius() const { return radius; }

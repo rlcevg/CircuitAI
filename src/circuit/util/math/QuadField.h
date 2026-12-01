@@ -19,6 +19,9 @@ class CEnemyUnit;
 class CEnemyFake;
 struct QuadFieldQuery;
 
+// Reuses three result vectors per element type to avoid allocating storage
+// on each query once the vectors are large enough. Exhausting these slots
+// triggers an assertion. Return each vector to make its slot available again.
 template<typename T>
 class QueryVectorCache {
 public:
@@ -71,6 +74,10 @@ private:
 	std::array<PairType, 3> vectors = {{{false, {}}, {false, {}}, {false, {}}}};
 };
 
+// Spatial index dividing the map into X/Z cells ("quads"). Units may occur
+// in multiple cells when their radius overlaps them. Queries collect and
+// deduplicate candidates from cells, with Exact variants applying a geometric
+// filter. The field stores borrowed unit pointers; unit lifetime is external.
 class CQuadField
 {
 private:
@@ -90,22 +97,34 @@ public:
 	static void Resize(int quadSize);
 	*/
 
+	// mapDims is in engine map squares; quadSize is in world units. Each map
+	// dimension times SQUARE_SIZE must be a positive multiple of quadSize.
+	// Initialize before queries; Kill clears stored units and marks cached
+	// buffers available for reuse without freeing their allocations.
 	void Init(int2 mapDims, int quadSize);
 	void Kill();
 
+	// Fill qfq.quads with flat cell indices for the requested region. Positions
+	// and radii are in world units. GetQuads selects a conservative set around
+	// a circle after clamping its center to the map. GetQuadsRectangle uses
+	// the X/Z corners mins and maxs.
 	void GetQuads(QuadFieldQuery& qfq, AIFloat3 pos, float radius);
 	void GetQuadsRectangle(QuadFieldQuery& qfq, const AIFloat3& mins, const AIFloat3& maxs);
+	// Fill qfq.quads with candidate cells along the X/Z segment from start to
+	// start + dir * length. Outside coordinates clamp to edge cells. Use a
+	// nonnegative length and a unit direction when length is a world distance.
 	void GetQuadsOnRay(QuadFieldQuery& qfq, const AIFloat3& start, const AIFloat3& dir, float length);
 
 	/**
-	 * Returns all units within @c radius of @c pos,
-	 * and treats each unit as a 3D point object
+	 * Returns candidate allies from quads selected around the X/Z query circle.
+	 * No exact distance test is applied, so results may include outside units.
 	 */
 	void GetAllyUnits(QuadFieldQuery& qfq, const AIFloat3& pos, float radius);
 	/**
-	 * Returns all units within @c radius of @c pos,
-	 * takes the 3D model radius of each unit into account,
- 	 * and performs the search within a sphere or cylinder depending on @c spherical
+	 * Test cached unit positions against the query radius plus each unit's
+	 * model radius from its definition.
+	 * spherical selects a sphere in 3D. Otherwise use a vertical cylinder
+	 * and ignore Y. Exclude units exactly on the distance boundary.
 	 */
 	void GetAllyUnitsExact(QuadFieldQuery& qfq, const AIFloat3& pos, float radius, bool spherical = true);
 	/**
@@ -115,14 +134,15 @@ public:
 	void GetAllyUnitsExact(QuadFieldQuery& qfq, const AIFloat3& mins, const AIFloat3& maxs);
 
 	/**
-	 * Returns all units within @c radius of @c pos,
-	 * and treats each unit as a 3D point object
+	 * Returns candidate enemies from quads selected around the X/Z query circle.
+	 * No exact distance test is applied, so results may include outside units.
 	 */
 	void GetEnemyUnits(QuadFieldQuery& qfq, const AIFloat3& pos, float radius);
 	/**
-	 * Returns all units within @c radius of @c pos,
-	 * takes the 3D model radius of each unit into account,
- 	 * and performs the search within a sphere or cylinder depending on @c spherical
+	 * Test cached enemy positions against the query radius plus each contact's
+	 * model radius. Contacts with no known definition use a radius of 1.
+	 * spherical selects a sphere in 3D. Otherwise use a vertical cylinder
+	 * and ignore Y. Exclude units exactly on the distance boundary.
 	 */
 	void GetEnemyUnitsExact(QuadFieldQuery& qfq, const AIFloat3& pos, float radius, bool spherical = true);
 	/**
@@ -132,8 +152,8 @@ public:
 	void GetEnemyUnitsExact(QuadFieldQuery& qfq, const AIFloat3& mins, const AIFloat3& maxs);
 
 	/**
-	 * Returns all units within @c radius of @c pos,
-	 * and treats each unit as a 3D point object
+	 * Returns candidate enemies and fakes from selected quads, without an exact
+	 * distance test. The two result vectors are stored separately in qfq.
 	 */
 	void GetEnemyAndFakes(QuadFieldQuery& qfq, const AIFloat3& pos, float radius);
 
@@ -233,6 +253,9 @@ private:
 };
 
 struct QuadFieldQuery {
+	// Returns its result vectors to the field on destruction. Keep the field
+	// alive and use a fresh query for each call that fills the same result member.
+	// Copying a query shares the reservations and would return them twice.
 	QuadFieldQuery(CQuadField& qf) : quadField(qf) {}
 	~QuadFieldQuery() {
 		quadField.ReleaseVector(allyUnits);

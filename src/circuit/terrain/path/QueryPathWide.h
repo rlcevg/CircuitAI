@@ -12,6 +12,8 @@
 
 namespace circuit {
 
+// Request for a route with room for a wider unit, typically to connect a
+// factory exit to a reserved bus path. targets are path-grid indices.
 class CQueryPathWide: public IPathQuery {
 public:
 	CQueryPathWide(const CPathFinder& pathfinder, int id);
@@ -22,7 +24,7 @@ public:
 
 	void Prepare();
 
-	// Process Data
+	// Mutable references are used by the worker after Prepare creates pPath.
 	springai::AIFloat3& GetStartPosRef() { return startPos; }
 	springai::AIFloat3& GetEndPosRef() { return endPos; }
 	IndexVec& GetTargetsRef() { return targets; }
@@ -34,7 +36,9 @@ public:
 	const springai::AIFloat3& GetEndPos() const { return endPos; }
 	int GetHowWide() const { return howWide; }
 
-	// Result
+	// After READY, inspect path for success; pathCost is a search score, not
+	// elapsed time. This search fills grid indices but does not fill posPath.
+	// An empty grid path means no route was produced.
 	const std::shared_ptr<CPathInfo>& GetPathInfo() const { return pPath; }
 	const float GetPathCost() const { return pathCost; }
 
@@ -45,7 +49,7 @@ private:
 	springai::AIFloat3 startPos;
 	springai::AIFloat3 endPos;
 	IndexVec targets;
-	int howWide = 1;  // 1, 2, 3, 4 path sectors
+	int howWide = 1;  // sector width; values other than 1-3 use the 4-wide check
 };
 
 } // namespace circuit

@@ -16,6 +16,9 @@
 
 namespace circuit {
 
+// Stores one south-facing placement mask. The directional accessors rotate
+// coordinates into that mask; callers must pass coordinates within the
+// appropriately rotated dimensions.
 class IBlockMask {
 public:
 	enum class BlockType: char {OPEN = 0, BLOCK, STRUCT};
@@ -39,13 +42,14 @@ protected:
 		int2 b1, b2;  // b - blocker rect
 		int2 s1, s2;  // s - structure rect
 	};
-	// @param offset to South facing
+	// offset uses south-facing coordinates. Without a placement size override,
+	// unit footprints default to GetXSize() / 2 by GetZSize() / 2 placement cells.
 	BlockRects Init(const int2& offset, const int2& bsize, const int2& ssize);
 
 	// TODO: South, East, North, West masks for performance?
 	std::vector<BlockType> mask;  // South - default facing
-	int xsize;  // UnitDef::GetXSize() / 2
-	int zsize;  // UnitDef::GetZSize() / 2
+	int xsize;  // X extent of the bounding rectangle for footprint and reservation.
+	int zsize;  // Z extent of that rectangle in the south-facing mask.
 	int2 offsetSouth;  // structure's corner offset within mask
 	int2 offsetEast;
 	int2 offsetNorth;

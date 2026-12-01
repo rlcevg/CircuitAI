@@ -36,7 +36,9 @@ void COOAICallback::Init(const struct SSkirmishAICallback* clb)
 
 int COOAICallback::GetEnemyTeamSize() const
 {
-	return sAICallback->getEnemyTeams(skirmishAIId, nullptr, -1) - 1;  // -1 for Gaia team :(
+	// The engine scans active team slots and tests alliance alone. The
+	// subtraction assumes that Gaia occupies one of the non-allied slots.
+	return sAICallback->getEnemyTeams(skirmishAIId, nullptr, -1) - 1;
 }
 
 const std::vector<Unit*>& COOAICallback::GetFriendlyUnits()
@@ -67,6 +69,7 @@ const std::vector<Unit*>& COOAICallback::GetFriendlyUnitsIn(const AIFloat3& pos,
 	return units;
 }
 
+// A null output buffer asks the engine for the count without copying IDs.
 bool COOAICallback::IsFriendlyUnitsIn(const AIFloat3& pos, float radius, bool spherical) const
 {
 	float pos_posF3[3];

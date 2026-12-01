@@ -12,6 +12,7 @@
 
 namespace circuit {
 
+// Sentinel used by the action list when it has no actions; it issues no order.
 class CIdleAction final: public IUnitAction {
 public:
 	CIdleAction(CCircuitUnit* owner);

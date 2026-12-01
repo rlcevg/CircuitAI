@@ -12,6 +12,7 @@
 
 namespace circuit {
 
+// Radar construction with the duplicate-sensor checks shared by ISensorTask.
 class CBRadarTask final: public ISensorTask {
 public:
 	CBRadarTask(ITaskModule* mgr, Priority priority,

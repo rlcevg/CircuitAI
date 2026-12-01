@@ -12,6 +12,9 @@
 
 namespace circuit {
 
+// Controls a single artillery unit. It attacks suitable targets in range,
+// paths toward candidate positions when needed, and falls back toward safety
+// when no target position is available. The unit's move state is restored on removal.
 class CArtilleryTask final: public IFighterTask {
 public:
 	CArtilleryTask(ITaskModule* mgr);

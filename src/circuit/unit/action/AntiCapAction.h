@@ -12,6 +12,9 @@
 
 namespace circuit {
 
+// When capture is underway, estimate whether a commander-rate capture could
+// finish before this unit's self-destruct countdown and toggle self-destruct
+// if the estimate crosses that threshold.
 class CAntiCapAction final: public IUnitAction {
 public:
 	CAntiCapAction(CCircuitUnit* owner);

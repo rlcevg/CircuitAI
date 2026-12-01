@@ -24,6 +24,10 @@ namespace circuit {
 
 class CCircuitAI;
 
+// Plans the pylon network around metal-extractor clusters. A node represents
+// connections within one cluster; a link represents a connection between
+// clusters. The planner observes allied structures and proposes build sites;
+// construction itself is handled by builder tasks.
 class CEnergyGrid final {
 public:
 	CEnergyGrid(CCircuitAI* circuit);
@@ -34,10 +38,20 @@ private:
 	void Init();
 
 public:
+	// Reconcile finished allied extractors and pylons at most once per frame.
+	// Rebuild the spanning plan if the set of complete clusters changes or a
+	// rebuild is forced. A complete cluster has a finished extractor at every spot.
 	void Update();
 	void SetForceRebuild(bool value) { isForceRebuild = value; }
+	// Search the current spanning plan from the base's nearest cluster. Returns
+	// a borrowed node/link, or nullptr when none is selected. For a selected
+	// link, outDef and outPos describe the proposed unit and world position;
+	// they may still be null/invalid if no suitable placement was found. When
+	// nullptr is returned, callers must not assume the outputs were changed.
 	IGridLink* GetLinkToBuild(CCircuitDef*& outDef, springai::AIFloat3& outPos);
 
+	// Effective connection radius in world units (configured pylonrange minus 1).
+	// Returns 0 when defId has no entry.
 	float GetPylonRange(CCircuitDef::Id defId);
 
 	void SetAuthority(CCircuitAI* authority) { circuit = authority; }

@@ -102,6 +102,8 @@ bool CBRepairTask::Reevaluate(CCircuitUnit* unit)
 
 bool CBRepairTask::Load(std::istream& is)
 {
+	// A creation event may already have made repair work during loading. For
+	// a resolved team target, replace that registration with the restored task.
 	IRepairTask::Load(is);
 
 	CBuilderManager* builderMgr = static_cast<CBuilderManager*>(manager);

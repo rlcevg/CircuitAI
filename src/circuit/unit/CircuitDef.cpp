@@ -213,6 +213,8 @@ CCircuitDef::CCircuitDef(CCircuitAI* circuit, UnitDef* def, std::unordered_set<I
 	captureSpeed = def->IsAbleToCapture() ? def->GetCaptureSpeed() / TEAM_SLOWUPDATE_RATE : 0.f;
 //	altitude     = def->GetWantedHeight();
 
+	// Use movement footprint if the engine supplies one; otherwise use the
+	// definition footprint. These dimensions feed later terrain/path checks.
 	COOAICallback* clb = circuit->GetCallback();
 	MoveData* md = def->GetMoveData();
 	if (md == nullptr) {
@@ -240,6 +242,8 @@ CCircuitDef::CCircuitDef(CCircuitAI* circuit, UnitDef* def, std::unordered_set<I
 	isReclaimable     = def->IsReclaimable();
 	isCapturable      = def->IsCapturable();
 
+	// Some capabilities come from game-specific custom parameters, not core
+	// engine fields. Missing values leave the corresponding defaults in place.
 	const std::map<std::string, std::string>& customParams = def->GetCustomParams();
 	auto it = customParams.find("energyconv_capacity");
 	if (it != customParams.end()) {
@@ -304,6 +308,8 @@ CCircuitDef::CCircuitDef(CCircuitAI* circuit, UnitDef* def, std::unordered_set<I
 		delete stockDef;
 	}
 
+	// Non-attacking definitions skip damage scoring, but a shield-only unit
+	// still needs a mount wrapper so its current shield can be queried.
 	if (!def->IsAbleToAttack()) {
 		if (isShield) {
 			auto mounts = def->GetWeaponMounts();
@@ -345,11 +351,17 @@ CCircuitDef::CCircuitDef(CCircuitAI* circuit, UnitDef* def, std::unordered_set<I
 	bool canSubTargetAir = false;
 	bool canSubTargetLand = false;
 	bool canSubTargetWater = false;
+	// Build a coarse combat profile from the unit's weapons. The engine's
+	// target categories and weapon properties decide which air, surface and
+	// underwater layers receive estimated damage and range contributions.
+	// These are AI heuristics, not a simulation of an actual firing exchange.
 	auto mounts = def->GetWeaponMounts();
 	for (WeaponMount* mount : mounts) {
 		WeaponDef* wd = mount->GetWeaponDef();
 		const std::map<std::string, std::string>& customParams = wd->GetCustomParams();
 
+		// Some game definitions use dummy mounts for effects rather than real
+		// weapons; do not count them in the combat estimate.
 		if (customParams.find("fake_weapon") != customParams.end()) {
 			delete wd;
 			delete mount;
@@ -361,6 +373,8 @@ CCircuitDef::CCircuitDef(CCircuitAI* circuit, UnitDef* def, std::unordered_set<I
 
 		// FIXME: Paralyzer with extra_damage should have more scale than without.
 		// Though extra_damage is Zero-K's feature.
+		// Scale special effects for the AI's rough damage comparison. These
+		// game parameters do not change the weapon's engine damage here.
 		float scale = wd->IsParalyzer() ? 0.1f : 1.0f;
 		auto it = customParams.find("disarmdamageonly");
 		if ((it != customParams.end()) && (utils::string_to_int(it->second) == 1)) {
@@ -421,6 +435,9 @@ CCircuitDef::CCircuitDef(CCircuitAI* circuit, UnitDef* def, std::unordered_set<I
 //		it = customParams.find("truerange");
 		const float range = /*(it != customParams.end()) ? utils::string_to_float(it->second) : */wd->GetRange();
 
+		// Accumulate the fast-projectile, instant-weapon or tracking-missile
+		// heuristic across mounts. isAirWeapon requires this accumulated flag
+		// and a range over 150. Air range also requires the air target category.
 		isAlwaysHit |= ((wt == "Cannon") || (wt == "DGun") || (wt == "EmgCannon") || (wt == "Flame") ||
 				(wt == "LaserCannon") || (wt == "AircraftBomb")) && (projectileSpeed * FRAMES_PER_SEC >= .8f * range);  // Cannons with fast projectiles
 		isAlwaysHit |= (wt == "BeamLaser") || (wt == "LightningCannon") || (wt == "Rifle") ||  // Instant-hit
@@ -439,6 +456,9 @@ CCircuitDef::CCircuitDef(CCircuitAI* circuit, UnitDef* def, std::unordered_set<I
 		canSubTargetLand |= (isLandWeapon && isWaterWeapon && isFireSubmersed);
 		canSubTargetWater |= (isWaterWeapon && isFireSubmersed);
 
+		// statsdamage adds the same damage and DPS to all three target layers.
+		// Otherwise, use the armor average for each eligible layer. The range
+		// calculation applies category and weapon checks in both cases.
 		it = customParams.find("statsdamage");
 		if (it != customParams.end()) {
 			float localDmg = utils::string_to_float(it->second);
@@ -505,7 +525,9 @@ CCircuitDef::CCircuitDef(CCircuitAI* circuit, UnitDef* def, std::unordered_set<I
 		//        but game can make custom weapons and commands and there's no way to tell that it's
 		//        secondary manually fired weapon. @see ZK's Krow
 		if (hasDGun && wd->IsManualFire() && (reloadTime < bestDGunReload)) {
-			// NOTE: Disable commander's dgun, because no usage atm
+			// NOTE: The commented-out check disabled the commander's D-gun, because
+			// there was no usage for it at the time. It is inactive, so select the
+			// eligible manual-fire mount with the shortest reload.
 //			if (customParams.find("manualfire") == customParams.end()) {
 				bestDGunReload = reloadTime;
 				bestDGunDef = circuit->GetWeaponDef(wd->GetWeaponDefId());
@@ -544,6 +566,9 @@ CCircuitDef::CCircuitDef(CCircuitAI* circuit, UnitDef* def, std::unordered_set<I
 		delete wd;
 	}
 
+	// Retain the reverse mapping used to guess a shooter when damage is
+	// reported without an identifiable enemy. This is a list of candidates,
+	// not proof of which unit fired a particular shot.
 	circuit->BindUnitToWeaponDefs(GetId(), allWeaponDefs, IsMobile());
 
 	if (isDynamic) {  // FIXME: Dynamo com workaround
@@ -567,6 +592,9 @@ CCircuitDef::CCircuitDef(CCircuitAI* circuit, UnitDef* def, std::unordered_set<I
 		weaponMount = bestWpMnt;
 	}
 
+	// A mobile unit without usable weapon damage may still be a suicide bomb.
+	// For a sufficiently large death explosion, use explosion damage and area
+	// as a rough combat profile and mark it as a bad category to chase.
 	isAttacker = (airDps > .1f) || (surfDps > .1f) || (waterDps > .1f);
 	if (IsMobile() && !IsAttacker()) {  // mobile bomb?
 		WeaponDef* wd = def->GetDeathExplosion();
@@ -617,6 +645,10 @@ CCircuitDef::CCircuitDef(CCircuitAI* circuit, UnitDef* def, std::unordered_set<I
 
 	// TODO: Include projectile-speed/range, armor
 	//       health /= def->GetArmoredMultiple();
+	// Each damage estimate is sqrt(DPS) * damage^0.25 * THREAT_MOD. The
+	// overall estimate uses the largest damage and DPS independently across
+	// layers, then multiplies by sqrt(health + maxShield * SHIELD_MOD) for the
+	// power and threat scores. The threat map also uses per-layer estimates.
 	const float dmg = std::max(std::max(waterDmg, surfDmg), airDmg);
 	const float dps = std::max(std::max(waterDps, surfDps), airDps);
 	defThrDmg = pwrDmg = sqrtf(dps) * std::pow(dmg, 0.25f) * THREAT_MOD;
@@ -650,7 +682,9 @@ void CCircuitDef::Init(CCircuitAI* circuit)
 	} else if (!IsMobile()) {  // for immobile units
 
 		immobileTypeId = terrainData.udImmobileType[GetId()];
-		// If a unit can build mobile units then it will inherit mobileType from it's options
+		// Use the movement type of an armed mobile build option. Choose the type
+		// whose largest connected area covers the most of the map. Air products
+		// and types without an area contribute no positive score.
 		std::map<SMobileType::Id, float> mtUsability;
 		for (CCircuitDef::Id buildId : GetBuildOptions()) {
 			CCircuitDef* bdef = circuit->GetCircuitDef(buildId);

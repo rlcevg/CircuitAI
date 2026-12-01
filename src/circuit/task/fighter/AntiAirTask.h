@@ -12,6 +12,8 @@
 
 namespace circuit {
 
+// Coordinates anti-air units of the same definition. It can disengage to a
+// safer position, regroup or merge before resuming target selection.
 class CAntiAirTask final: public ISquadTask {
 public:
 	CAntiAirTask(ITaskModule* mgr, float powerMod);

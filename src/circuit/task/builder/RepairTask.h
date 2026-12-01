@@ -14,6 +14,8 @@ namespace circuit {
 
 class CEconomyManager;
 
+// Mobile-builder repair with travel and target reevaluation. This version
+// excludes commanders and registers the target with the builder manager.
 class CBRepairTask final: public IRepairTask {
 public:
 	CBRepairTask(ITaskModule* mgr, Priority priority, CAllyUnit* target, int timeout = 0);

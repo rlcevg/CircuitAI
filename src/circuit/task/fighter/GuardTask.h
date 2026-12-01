@@ -13,6 +13,8 @@
 
 namespace circuit {
 
+// Guards one team unit (the VIP), temporarily attacking a detected enemy and
+// returning to guard when no target remains. The task stops if the VIP is gone.
 class CFGuardTask final: public IFighterTask {
 public:
 	CFGuardTask(ITaskModule* mgr, CCircuitUnit* vip, float maxPower);

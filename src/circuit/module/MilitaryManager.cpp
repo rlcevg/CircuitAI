@@ -313,6 +313,9 @@ void CMilitaryManager::InitHandlers()
 
 void CMilitaryManager::ReadConfig()
 {
+	// Build response weights from role configuration, then read squad quotas,
+	// threat-range scaling and per-side defence/superweapon choices. Timed base
+	// defence entries are converted from seconds to frames before scheduling.
 	const Json::Value& root = circuit->GetSetupManager()->GetConfig();
 	const std::string& cfgName = circuit->GetSetupManager()->GetConfigName();
 	CCircuitDef::RoleName& roleNames = CCircuitDef::GetRoleNames();
@@ -704,6 +707,11 @@ void CMilitaryManager::MakeDefence(int cluster, const AIFloat3& pos)
 
 void CMilitaryManager::DefaultMakeDefence(int cluster, const AIFloat3& pos)
 {
+	// cluster is an index into metal clusters; pos is the desired world-space
+	// area. Choose a defence point below the income-derived cost budget, decide
+	// whether it needs front-line fortification, and build a chain of suitable
+	// land/water defences. Radar and sonar are considered separately afterward.
+	// Existing/pending defence cost avoids placing the entire chain again.
 	// TODO: Rework, depends on mex cluster
 	assert(cluster >= 0);
 
@@ -777,7 +785,8 @@ void CMilitaryManager::DefaultMakeDefence(int cluster, const AIFloat3& pos)
 	float totalCost = .0f;
 	IBuilderTask* parentTask = nullptr;
 
-	// Front-line porc
+	// "Porc" means concentrated static defence. Treat rich remote clusters,
+	// threatening neighboring clusters, or weak local influence as front lines.
 	CMetalManager* mm = circuit->GetMetalManager();
 	const CMetalData::Clusters& clusters = mm->GetClusters();
 	bool isPorc = mm->GetClusterStdDeviation() > 0.3f * mm->GetClusterAvgIncome();
@@ -823,8 +832,10 @@ void CMilitaryManager::DefaultMakeDefence(int cluster, const AIFloat3& pos)
 			}
 		}
 	}
-	// NOTE: circuit->GetTerrainManager()->IsWaterSector(pos) checks whole sector
-	//       but water recognized as height < 0
+	// Choose water defenders only where water exists and the sampled terrain
+	// is deeper than two squares below the water plane.
+	// NOTE: CTerrainManager::IsWaterSector(pos) classifies a whole sector,
+	// so sample the elevation here: water is height < 0.
 	bool isWater = !terrainMgr->IsWaterAVoid() && (circuit->GetMap()->GetElevationAt(pos.x, pos.z) < -SQUARE_SIZE * 2);
 	const std::vector<CCircuitDef*>& defenders = isWater ? GetSideInfo().waterDefenders : GetSideInfo().landDefenders;
 	unsigned num = std::min<unsigned>(isPorc ? defenders.size() : preventCount, defenders.size());
@@ -842,6 +853,8 @@ void CMilitaryManager::DefaultMakeDefence(int cluster, const AIFloat3& pos)
 //	CSetupManager* setupMgr = circuit->GetSetupManager();
 	// TODO: use footprint size instead of const (SQUARE_SIZE * 16)
 //	AIFloat3 frontDir = (setupMgr->GetLanePos() - setupMgr->GetBasePos()).Normalize2D() * (SQUARE_SIZE * 16);
+	// Place short-range weapons forward, longer-range weapons in the middle,
+	// and nonattacking structures behind, relative to the estimated enemy side.
 	AIFloat3 frontDir = (circuit->GetEnemyManager()->GetEnemyPos() - pos).Normalize2D() * (SQUARE_SIZE * 10);
 	AIFloat3 sideDir(-frontDir.z, 0.f, frontDir.x);  // counter-clockwise
 	AIFloat3 backPos = closestPoint->position - frontDir;
@@ -986,6 +999,10 @@ void CMilitaryManager::ProcessHubDefence(CBDefenceTask* task)
 
 AIFloat3 CMilitaryManager::GetScoutPosition(CCircuitUnit* unit)
 {
+	// Release the task's previous reservation. Skip reserved clusters and clusters
+	// where every metal spot is marked closed or every extractor is finished.
+	// Require at least two clusters with a reachable, low-threat spot. Prefer
+	// the higher score, using scout count in ascending order to break ties.
 	ClearScoutPosition(unit->GetTask());
 	CMetalManager* metalMgr = circuit->GetMetalManager();
 	const CMetalData::Clusters& clusters = metalMgr->GetClusters();
@@ -1037,6 +1054,7 @@ AIFloat3 CMilitaryManager::GetScoutPosition(CCircuitUnit* unit)
 		++sp.spotNum;
 	}
 	if (sp.spotNum >= (int)cluster.idxSpots.size()) {
+		// Restart the cluster's spot scan next time if this pass found no spot.
 		sp.spotNum = 0;
 		sp.scouted++;
 		return -RgtVector;
@@ -1420,6 +1438,9 @@ void CMilitaryManager::UpdateDefenceTasks()
 
 void CMilitaryManager::UpdateDefence()
 {
+	// Check the back of each location's base-defence list. Consume at most one
+	// due entry per location per call. Queue it if its definition is available,
+	// or discard it otherwise. End the scheduled update once all lists are empty.
 	ZoneScoped;
 
 	const int frame = circuit->GetLastFrame();
@@ -1510,6 +1531,9 @@ CCircuitDef* CMilitaryManager::GetLowSonar(const CCircuitUnit* builder) const
 CEnemyInfo* CMilitaryManager::FindBCombatTarget(CCircuitUnit* unit, const AIFloat3& pos,
 		float powerMod, bool isTest)
 {
+	// Keep builder combat around the base. Candidates must pass distance,
+	// threat, friendly-defence, movement and weapon-category checks below.
+	// Fast enemies also need to be moving substantially toward the builder.
 	const AIFloat3& basePos = circuit->GetSetupManager()->GetBasePos();
 	if (pos.SqDistance2D(basePos) > SQUARE(GetBaseDefRange())) {
 		return nullptr;
@@ -1635,6 +1659,10 @@ float CMilitaryManager::GetRangeUnitCountCompensatorScale()
 
 IUnitTask* CMilitaryManager::DefaultMakeTask(CCircuitUnit* unit)
 {
+	// This native fallback maps the unit's role to a fight task, with special
+	// handling for scout limits, support, guards, enemy heavies and superweapons.
+	// It can reuse a guard task or create a new one. MakeTask uses the script
+	// hook when present; the task module handles assignment and Start afterward.
 	// FIXME: Make central task assignment system.
 	//        MilitaryManager should decide what tasks to merge.
 	static const std::map<CCircuitDef::RoleT, IFighterTask::FightType> types = {

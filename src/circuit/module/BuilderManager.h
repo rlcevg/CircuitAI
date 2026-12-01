@@ -33,6 +33,8 @@ class CCombatTask;
 struct SBuildChain;
 
 namespace TaskB {
+	// Tagged by type: the factory helpers initialize only the fields consumed
+	// by that type in CBuilderManager::Enqueue. Use the matching helper.
 	struct SBuildTask {
 		IBuilderTask::BuildType type;
 		IBuilderTask::Priority priority;
@@ -70,6 +72,8 @@ namespace TaskB {
 		int timeout;
 	};
 
+	// General building plan. position is a world-space search center, shake is
+	// the width of a random offset, and timeout is measured in simulation frames.
 	static inline SBuildTask Common(IBuilderTask::BuildType type, IBuilderTask::Priority priority,
 			CCircuitDef* buildDef, const springai::AIFloat3& position,
 			float shake = SQUARE_SIZE * 32,  // Alter/randomize position by offset
@@ -91,6 +95,8 @@ namespace TaskB {
 		ti.b.isPlop = false;
 		return ti;
 	}
+	// Fixed-resource-site plan. spotId indexes the relevant metal or geothermal
+	// spot list; type determines which list Enqueue and the task use.
 	static inline SBuildTask Spot(IBuilderTask::BuildType type, IBuilderTask::Priority priority,
 			CCircuitDef* buildDef, const springai::AIFloat3& position, int spotId,
 			bool isActive = true, int timeout = ASSIGN_TIMEOUT)
@@ -105,6 +111,8 @@ namespace TaskB {
 		ti.timeout = timeout;
 		return ti;
 	}
+	// Factory plan. reprDef is the representative produced unit used for site
+	// compatibility; isPlop selects the special immediate construction path.
 	static inline SBuildTask Factory(IBuilderTask::Priority priority, CCircuitDef* buildDef,
 			const springai::AIFloat3& position, CCircuitDef* reprDef,
 			float shake = SQUARE_SIZE * 32, bool isPlop = false,
@@ -122,6 +130,8 @@ namespace TaskB {
 		ti.timeout = timeout;
 		return ti;
 	}
+	// Grid-link plan. link identifies the gap being worked on, and cost is its
+	// estimated metal requirement. A null link is allowed by the task.
 	static inline SBuildTask Pylon(IBuilderTask::Priority priority, CCircuitDef* buildDef,
 			const springai::AIFloat3& position, IGridLink* link, float cost,
 			bool isActive = true, int timeout = ASSIGN_TIMEOUT)
@@ -137,6 +147,7 @@ namespace TaskB {
 		ti.timeout = timeout;
 		return ti;
 	}
+	// Repair requires a non-null team unit; Enqueue uses its ID for deduplication.
 	static inline SBuildTask Repair(IBuilderTask::Priority priority,
 			CCircuitUnit* target, int timeout = ASSIGN_TIMEOUT)
 	{
@@ -148,6 +159,8 @@ namespace TaskB {
 		ti.timeout = timeout;
 		return ti;
 	}
+	// Area reclaim: radius is in world units (zero requests the map-wide
+	// fallback); cost estimates the reclaim opportunity in metal units.
 	static inline SBuildTask Reclaim(IBuilderTask::Priority priority,
 			const springai::AIFloat3& position, float cost,
 			int timeout, float radius = .0f, bool isMetal = true)
@@ -164,6 +177,7 @@ namespace TaskB {
 		ti.timeout = timeout;
 		return ti;
 	}
+	// Reclaim a particular team unit rather than searching an area.
 	static inline SBuildTask Reclaim(IBuilderTask::Priority priority,
 			CCircuitUnit* target, int timeout = ASSIGN_TIMEOUT)
 	{
@@ -175,6 +189,7 @@ namespace TaskB {
 		ti.timeout = timeout;
 		return ti;
 	}
+	// Resurrect wrecks around position; radius zero requests map-wide fallback.
 	static inline SBuildTask Resurrect(IBuilderTask::Priority priority,
 			const springai::AIFloat3& position, float cost,
 			int timeout, float radius = .0f)
@@ -189,6 +204,8 @@ namespace TaskB {
 		ti.timeout = timeout;
 		return ti;
 	}
+	// Terrain-work request. target may be null for a blank position; note that
+	// the current CmdTerraform wrapper does not issue its custom command.
 	static inline SBuildTask Terraform(IBuilderTask::Priority priority,
 			CCircuitUnit* target, const springai::AIFloat3& position = -RgtVector,
 			float cost = 1.0f, bool isActive = true, int timeout = ASSIGN_TIMEOUT)
@@ -214,6 +231,8 @@ namespace TaskB {
 		ti.timeout = timeout;
 		return ti;
 	}
+	// Guard target. isInterrupt permits reevaluation for other work; otherwise
+	// the timeout clock runs while assigned. timeout is in simulation frames.
 	static inline SServBTask Guard(IBuilderTask::Priority priority,
 			CCircuitUnit* target, bool isInterrupt, int timeout = ASSIGN_TIMEOUT)
 	{
@@ -241,6 +260,8 @@ namespace TaskB {
 	}
 } // namespace TaskB
 
+// Tracks mobile builders and construction work, chooses tasks for idle workers,
+// and coordinates reservations for unfinished, repaired and reclaimed units.
 class CBuilderManager final: public ITaskModule {
 public:
 	friend class CBuilderScript;
@@ -267,10 +288,14 @@ public:
 	void AddBuildPower(CCircuitUnit* unit);
 	void DelBuildPower(CCircuitUnit* unit);
 	float GetBuildPower() const { return buildPower; }
+	// True while the selectable task count is below mod times the worker count.
 	bool CanEnqueueTask(const unsigned mod = 8) const { return buildTasksCount < workers.size() * mod; }
 	const std::set<IBuilderTask*>& GetTasks(IBuilderTask::BuildType type) const;
+	// Add a detached builder task to selection and timed updates.
 	void ActivateTask(IBuilderTask* task);
 
+	// Construct a task from the TaskB descriptor. Detached tasks can be held
+	// as plans or chained for later activation.
 	IBuilderTask* Enqueue(const TaskB::SBuildTask& ti);
 	IUnitTask* Enqueue(const TaskB::SServBTask& ti);
 	virtual CRetreatTask* EnqueueRetreat() override;
@@ -297,10 +322,15 @@ public:
 		reclaimUnits[target] = task;
 	}
 
-	bool IsBuilderInArea(CCircuitDef* buildDef, const springai::AIFloat3& position) const;  // Check if build-area has proper builder
+	// True if a registered builder can construct buildDef and either has no
+	// ground area restriction or has an area within build range of position.
+	// An invalid position passes immediately.
+	bool IsBuilderInArea(CCircuitDef* buildDef, const springai::AIFloat3& position) const;
 	bool HasFreeAssists(CCircuitUnit* builder) const;
 	SBuildChain* GetBuildChain(IBuilderTask::BuildType buildType, CCircuitDef* cdef) const;
 
+	// Lookup existing work to avoid duplicates. The area queries test overlap of
+	// circles in world units and return nullptr when no matching task is active.
 	IBuilderTask* GetRepairTask(ICoreUnit::Id unitId) const;
 	IBuilderTask* GetReclaimFeatureTask(const springai::AIFloat3& pos, float radius) const;
 	IBuilderTask* GetResurrectTask(const springai::AIFloat3& pos, float radius) const;

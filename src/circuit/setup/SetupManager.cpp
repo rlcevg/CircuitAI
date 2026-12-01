@@ -141,7 +141,8 @@ void CSetupManager::PickStartPos(StartPosType type)
 
 	switch (type) {
 		case StartPosType::METAL_SPOT: {
-			// 1) Select suitable factory to build
+			// The factory-selection experiment below is disabled; the active path
+			// filters metal spots using the chosen commander's movement area.
 //			CBFactoryTask* factoryTask = circuit->GetEconomyManager()->PickNextFactory(-RgtVector, true);
 //			if (factoryTask != nullptr) {
 //				circuit->LOG("fac: %s | repr: %s", factoryTask->GetBuildDef()->GetDef()->GetName(), factoryTask->GetReprDef()->GetDef()->GetName());
@@ -154,6 +155,9 @@ void CSetupManager::PickStartPos(StartPosType type)
 			SMobileType* mobileType = terrainMgr->GetMobileTypeById(commChoice->GetMobileId());
 
 			std::map<int, CMetalData::MetalIndices> validPoints;
+			// Keep spots inside our start region that the selected commander's
+			// movement type can use. Group them by metal cluster so allied AIs
+			// can spread their starts among clusters.
 			for (unsigned idx = 0; idx < clusters.size(); ++idx) {
 				for (int i : clusters[idx].idxSpots) {
 					// ZK has "ai_is_valid_startpos:123.12/321.32" command, @see LuaRules/Gadgets/start_boxes.lua
@@ -184,6 +188,8 @@ void CSetupManager::PickStartPos(StartPosType type)
 					c.distDivIncome = mapCenter.distance(cl.position) / income;
 					validClusters.push_back(std::make_pair(kv.first, c));
 				}
+				// Shuffle before sorting so otherwise equivalent candidates do not
+				// consistently favor the same original order.
 				std::random_device rd;
 				std::mt19937 g(rd());
 				std::shuffle(validClusters.begin(), validClusters.end(), g);
@@ -612,7 +618,8 @@ AIFloat3 CSetupManager::MakeStartPosOffset(const AIFloat3& pos, int clusterId, f
 {
 	// offset towards cluster center
 	const AIFloat3 newPos = circuit->GetTerrainManager()->ShiftPos(commChoice, pos, clusterId, range);
-	// check new position
+	// Keep the original position if the shifted candidate is invalid or the
+	// game rules do not accept it.
 	if (!geom::is_valid(newPos)) {
 		return pos;
 	}
@@ -664,6 +671,8 @@ Json::Value* CSetupManager::ReadConfig(const std::string& dirname, const std::st
 {
 	Json::Value* cfg = nullptr;
 	bool isForceLoad = !isVFS;
+	// For game-side data, use this source only if it supplies at least one
+	// profile-specific part. Otherwise the caller can fall back to AI data.
 	if (!isForceLoad) {
 		for (const std::string& name : parts) {
 			std::string filename = dirname + profile + SLASH + name + ".json";
@@ -674,6 +683,8 @@ Json::Value* CSetupManager::ReadConfig(const std::string& dirname, const std::st
 		}
 	}
 	if (isForceLoad) {
+		// Load each part from profile/name.json first, then name.json at the
+		// source root. ParseConfig merges each parsed JSON object into the result.
 		for (const std::string& name : parts) {
 			std::string filename = dirname + profile + SLASH + name + ".json";
 			auto cfgStr = utils::ReadFile(circuit->GetCallback(), filename);
@@ -714,6 +725,10 @@ Json::Value* CSetupManager::ParseConfig(const std::string& cfgStr, const std::st
 }
 
 void CSetupManager::UpdateJson(Json::Value& a, Json::Value& b) {
+	// Merge b into a: existing object members recurse, while other members are
+	// replaced (arrays are replaced whole). A recursive call with a non-object
+	// on either side makes no change, so b cannot replace an existing object
+	// with a scalar or array through this path.
 	if (!a.isObject() || !b.isObject()) {
 		return;
 	}

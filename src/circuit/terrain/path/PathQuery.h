@@ -14,9 +14,14 @@ namespace circuit {
 
 class CCircuitUnit;
 
+// A request and its result travel together while a path search is scheduled.
+// Create through CPathFinder, retain the shared_ptr, then inspect the matching
+// concrete query after READY or in the completion callback. READY marks
+// completion. Use the concrete result to check for a route or read costs.
 class IPathQuery {
 public:
 	enum class Type: char {NONE = 0, SINGLE, MULTI, WIDE, COST, LINE, _SIZE_};
+	// LINE queries are used synchronously and are not advanced by RunQuery.
 	enum class State: char {NONE = 0, PROCESS, READY, _SIZE_};
 
 protected:
@@ -49,12 +54,16 @@ protected:
 	Type type;
 	std::atomic<State> state;
 
-	const float* canMoveArray;  // outdate after AREA_UPDATE_RATE
-	const float* threatArray;  // outdate after THREAT_UPDATE_RATE
-	NSMicroPather::CostFunc moveFun;  // AREA_UPDATE_RATE
-	NSMicroPather::CostFunc threatFun;  // THREAT_UPDATE_RATE
+	// A query borrows the current movement and threat buffers when set up.
+	// Update attempts run at AREA_UPDATE_RATE for terrain and
+	// THREAT_UPDATE_RATE for threat. Publishing a later update can make
+	// the query's buffers stale, and future updates may reuse them.
+	const float* canMoveArray;
+	const float* threatArray;
+	NSMicroPather::CostFunc moveFun;
+	NSMicroPather::CostFunc threatFun;
 
-	CCircuitUnit* unit;  // optional, non-safe
+	CCircuitUnit* unit;  // optional borrowed pointer; does not keep the unit alive
 };
 
 } // namespace circuit

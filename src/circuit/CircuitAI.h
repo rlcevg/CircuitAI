@@ -83,6 +83,9 @@ public:
 	const char* reason;
 };
 
+// One AI instance for one engine team. It receives engine events, maintains
+// its own units and tasks, and participates in ally-team state shared with
+// other CircuitAI instances. Most manager getters return borrowed pointers.
 class CCircuitAI final {
 public:
 	CCircuitAI(springai::OOAICallback* callback);
@@ -90,6 +93,8 @@ public:
 
 // >>> AI Event handler ---- BEGIN
 public:
+	// Engine entry point: topic identifies the event and the matching event
+	// structure behind data. Dispatch switches after game end or resignation.
 	int HandleEvent(int topic, const void* data);
 	void NotifyGameEnd();
 	void NotifyResign();
@@ -149,15 +154,24 @@ private:
 	void UnregisterTeamUnit(CCircuitUnit* unit);
 	void DeleteTeamUnit(CCircuitUnit* unit);
 public:
+	// Request transfer to another team after removing the units from local task
+	// bookkeeping. The engine still decides whether the transfer succeeds.
 	void GiveUnits(std::vector<CCircuitUnit*>&& units, int newTeamId);
+	// Schedule a unit whose wrapper raised an exception for later cleanup;
+	// avoids deleting it while the caller is still using it.
 	void Garbage(CCircuitUnit* unit, const char* reason);
 	CCircuitUnit* GetTeamUnit(ICoreUnit::Id unitId) const;
 	const Units& GetTeamUnits() const { return teamUnits; }
 
+	// Ally-team wrappers are refreshed as a batch and can be invalidated on
+	// the next refresh. Team-owned units are stored separately in teamUnits.
 	void UpdateFriendlyUnits() { allyTeam->UpdateFriendlyUnits(); }
 	CAllyUnit* GetFriendlyUnit(springai::Unit* u) const;
 	CAllyUnit* GetFriendlyUnit(ICoreUnit::Id unitId) const { return allyTeam->GetFriendlyUnit(unitId); }
 	const CAllyTeam::AllyUnits& GetFriendlyUnits() const { return allyTeam->GetFriendlyUnits(); }
+	// The bool says whether the engine wrapper reports our team. The pointer is
+	// null if the unit is absent from the corresponding team or ally cache,
+	// including when the bool is true.
 	std::pair<CAllyUnit*, bool> GetTeamOrAllyUnit(springai::Unit* u) const;
 
 	using EnemyInfos = std::map<ICoreUnit::Id, CEnemyInfo*>;
@@ -173,6 +187,9 @@ public:
 
 	CAllyTeam* GetAllyTeam() const { return allyTeam; }
 
+	// Enable returns a player-controlled unit to AI assignment; disable gives
+	// it a player task so the AI stops updating its actions. Returns false for
+	// a missing unit or when enabling a unit not currently under player control.
 	bool UnitControl(CCircuitUnit* unit, bool isEnable);
 	bool UnitControl(ICoreUnit::Id unitId, bool isEnable) { return UnitControl(GetTeamUnit(unitId), isEnable); }
 
@@ -213,6 +230,9 @@ public:
 
 	/*const */CircuitDefs& GetCircuitDefs() /*const */{ return defsById; }
 	CCircuitDef* GetCircuitDef(const char* name);
+	// This check currently accepts zero and excludes an ID equal to the
+	// vector size, even though GetCircuitDef indexes by ID minus one. Callers
+	// must account for that mismatch before relying on GetCircuitDefSafe.
 	bool IsValidUnitDefId(CCircuitDef::Id unitDefId) const {
 		return /*(unitDefId > 0) && */((size_t)unitDefId < defsById.size());
 	}
@@ -268,6 +288,7 @@ public:
 	bool IsLoadSave() const { return isLoadSave; }
 	CGameAttribute* GetGameAttribute() const { return gameAttribute.get(); }
 	const std::shared_ptr<CScheduler>& GetScheduler() { return scheduler; }
+	// Current simulation frame, set by Update and restored by Load.
 	int GetLastFrame()    const { return lastFrame; }
 	int GetSkirmishAIId() const { return skirmishAIId; }
 	int GetTeamId()       const { return teamId; }

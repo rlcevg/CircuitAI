@@ -136,7 +136,9 @@ bool CBMexUpTask::Execute(CCircuitUnit* unit)
 		}
 	}
 	if ((oldMex != nullptr) && !circuit->GetBuilderManager()->IsReclaimUnit(oldMex)) {
-		state = State::ENGAGE;  // reclaim finished => UnitIdle => build on 2nd try
+		// Reserve the old extractor so other reclaim tasks skip it. The
+		// builder's next idle event drops the reservation and retries placement.
+		state = State::ENGAGE;
 		reclaimMex = oldMex;
 		circuit->GetBuilderManager()->RegisterReclaim(reclaimMex);
 		TRY_UNIT(circuit, unit,
@@ -163,6 +165,9 @@ void CBMexUpTask::OnUnitIdle(CCircuitUnit* unit)
 
 void CBMexUpTask::FindBuildSite(CCircuitUnit* builder, const AIFloat3& pos, float searchRadius)
 {
+	// Prefer the position of an existing friendly extractor near buildPos,
+	// since it may not be centered on the nominal spot. If that position cannot
+	// be safely reached and built on, search around pos within searchRadius.
 	CCircuitAI* circuit = manager->GetCircuit();
 	AIFloat3 adjPos = pos;
 
@@ -200,6 +205,9 @@ void CBMexUpTask::FindBuildSite(CCircuitUnit* builder, const AIFloat3& pos, floa
 
 bool CBMexUpTask::Load(std::istream& is)
 {
+	// Restore the spot and old-extractor IDs after common builder state. A
+	// missing/mismatched spot invalidates this task; a valid one is marked as
+	// upgrading again. The old extractor may no longer resolve to a team unit.
 	CCircuitUnit::Id reclaimMexId;
 
 	IBuilderTask::Load(is);

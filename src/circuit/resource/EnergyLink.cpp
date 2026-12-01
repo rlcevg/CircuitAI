@@ -81,6 +81,11 @@ bool CEnergyLink::RemovePylon(ICoreUnit::Id unitId)
 
 void CEnergyLink::CheckConnection()
 {
+	// A pylon is a graph vertex; overlapping ranges create edges. Explore from
+	// the source endpoint first. If the target is reachable, no further build is
+	// needed. Otherwise choose a reachable source-side pylon whose range reaches
+	// closest to the target, then search from the target for a frontier whose
+	// range reaches closest to that source-side pylon's position.
 	SPylon* sourceHead = nullptr;
 	SPylon* targetHead = nullptr;
 	float minDist = std::numeric_limits<float>::max();
@@ -152,6 +157,8 @@ void CEnergyLink::CheckConnection()
 	}
 	target->head = targetHead;
 
+	// Estimate the remaining uncovered gap as a fraction of the original
+	// endpoint distance. The planner uses this multiplier when selecting links.
 	const float dist = sourceHead->pos.distance2D(targetHead->pos) - sourceHead->range - targetHead->range;
 	costMod = std::max(dist * invDistance, MIN_COSTMOD);
 	isFinished = false;

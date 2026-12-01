@@ -58,6 +58,8 @@ static inline bool IsFSGoodChar(const char c)
 	return false;
 }
 
+// Replace characters outside ASCII letters, digits, dot, underscore and dash
+// with underscores. This is a character filter, not a unique-name generator.
 static inline std::string MakeFileSystemCompatible(const std::string& str)
 {
 	std::string cleaned = str;
@@ -71,6 +73,8 @@ static inline std::string MakeFileSystemCompatible(const std::string& str)
 	return cleaned;
 }
 
+// Resolve an AI-version-specific data path for reading without creating it.
+// A trailing slash marks a directory; replace filename only on success.
 static inline bool LocatePath(circuit::COOAICallback* clb, std::string& filename)
 {
 	DataDirs* datadirs = clb->GetDataDirs();
@@ -85,6 +89,8 @@ static inline bool LocatePath(circuit::COOAICallback* clb, std::string& filename
 	return located;
 }
 
+// These helpers treat zero-length files like missing files because they only
+// accept a strictly positive size from the engine's file callback.
 static inline bool FileExists(circuit::COOAICallback* clb, const std::string& filename)
 {
 	File* file = clb->GetFile();
@@ -93,6 +99,8 @@ static inline bool FileExists(circuit::COOAICallback* clb, const std::string& fi
 	return exists;
 }
 
+// A nonpositive reported size returns an empty string. With a positive size,
+// the result keeps that length even if the engine's content read fails.
 static inline std::string ReadFile(circuit::COOAICallback* clb, const std::string& filename)
 {
 	File* file = clb->GetFile();
@@ -106,6 +114,8 @@ static inline std::string ReadFile(circuit::COOAICallback* clb, const std::strin
 	return content;
 }
 
+// Construct the game-side LuaRules/Configs/<shortName>/<version>/<subdir>/
+// path used by the configuration and script loaders.
 static inline std::string GetAIDataGameDir(SkirmishAI* skirm, const std::string& subdir)
 {
 	Info* info = skirm->GetInfo();

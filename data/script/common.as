@@ -11,6 +11,8 @@ TypeMask CORTEX = aiSideMasker.GetTypeMask("cortex");
 
 namespace Init {
 
+// Game category names describe which targets the AI treats as air, surface,
+// underwater, undesirable or desirable. They must match this game's data.
 SCategoryInfo InitCategories()
 {
 	SCategoryInfo category;
@@ -22,11 +24,15 @@ SCategoryInfo InitCategories()
 	return category;
 }
 
+// Build armor-type ID lists used to estimate weapon damage against each layer.
+// This table describes the expected game data, not a query of its current IDs.
 SArmorInfo InitArmordef()
 {
-	// NOTE: Intentionally unsorted as it is in bar.sdd/gamedata/armordefs.lua
-	//       Replicates engine's string<=>int assignment
-	//       Must not include "default" keyword
+	// NOTE: Keep these names in sync with the game's armor definitions. The list
+	//       is intentionally unsorted, as in bar.sdd/gamedata/armordefs.lua.
+	//       Sorting it and then inserting "default" at index zero replicates the
+	//       engine's string<=>int assignment, so the list itself must not
+	//       include the "default" keyword.
 	array<string> armors = {
 		"commanders",
 		"scavboss",

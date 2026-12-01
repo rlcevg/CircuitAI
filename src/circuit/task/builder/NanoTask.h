@@ -12,6 +12,8 @@
 
 namespace circuit {
 
+// Construction task for a static factory assistant (often called a nano).
+// Its site search is limited to the assistant definition's build distance.
 class CBNanoTask final: public IBuilderTask {
 public:
 	CBNanoTask(ITaskModule* mgr, Priority priority,

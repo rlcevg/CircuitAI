@@ -35,6 +35,9 @@ class IPathQuery;
 class CPathInfo;
 class CCircuitUnit;
 
+// Per-AI placement and reachability helpers over shared CTerrainData. Coarse
+// terrain analysis is combined with this AI's building and route reservations;
+// engine build checks are still needed for exact sites.
 class CTerrainManager final {  // <=> RAI's cBuilderPlacement
 public:
 	using TerrainPredicate = std::function<bool (const springai::AIFloat3& p)>;
@@ -58,10 +61,15 @@ public:
 	}
 
 	void Init();
+	// Add/remove the definition's placement mask at world position pos and
+	// orientation facing. Pair calls for the same object to keep counts balanced.
 	void AddBlocker(CCircuitDef* cdef, const springai::AIFloat3& pos, int facing, bool isOffset = false);
 	void DelBlocker(CCircuitDef* cdef, const springai::AIFloat3& pos, int facing, bool isOffset = false);
 	bool IsObstruct(const springai::AIFloat3& pos) const;
 //	springai::AIFloat3 CheckObstruct(CCircuitUnit* unit) const;
+	// A "bus path" reserves a wide route between factory exits and the rest of
+	// the network, reducing the chance that buildings seal the factory in.
+	// mobileDef supplies the moving unit's footprint for the path-width query.
 	void AddBusPath(CCircuitUnit* unit, const springai::AIFloat3& toPos, CCircuitDef* mobileDef);
 	void DelBusPath(CCircuitUnit* unit);
 	springai::AIFloat3 GetBusPos(CCircuitDef* facDef, const springai::AIFloat3& pos, int& outFacing);
@@ -69,6 +77,13 @@ public:
 	// TODO: Use IsInBounds test and Bound operation only if mask or search offsets (endr) are out of bounds
 	// TODO: Based on map complexity use BFS or circle to calculate build offset
 	// TODO: Consider abstract task position (any area with builder) and task for certain unit-pos-area
+	// Search around world position pos for a site for cdef. searchRadius in
+	// world units sizes the search region; facing is the engine orientation.
+	// The optional predicate can reject candidates. A return of -RgtVector
+	// means no site was found.
+	// Masked definitions and large searches can use a coarser search. isIgnore
+	// relaxes reservation masks in the default search; isHighRes avoids the
+	// coarse mask search. These flags do not affect every search path.
 	springai::AIFloat3 FindBuildSite(CCircuitDef* cdef,
 									 const springai::AIFloat3& pos,
 									 float searchRadius,
@@ -175,9 +190,16 @@ public:
 	static void SnapPosition(springai::AIFloat3& position);
 	static springai::AIFloat3 Pos2BuildPos(CCircuitDef* cdef, const springai::AIFloat3& position, int facing);
 
+	// Return the connected movement area and a success flag. If the sector
+	// has no area for the movement type, try a nearby sector and report failure
+	// if there is no area. Definitions without a mobile terrain type return
+	// {nullptr, true}, meaning no movement-area restriction applies.
 	std::pair<terrain::SArea*, bool> GetCurrentMapArea(CCircuitDef* cdef, const springai::AIFloat3& position);
 	std::pair<terrain::SArea*, bool> GetCurrentMapArea(CCircuitDef* cdef, const int indexSector);
 	int GetSectorIndex(const springai::AIFloat3& position) const { return terrainData->GetSectorIndex(position); }
+	// Check whether the destination sector belongs to area. A null area is
+	// treated as unrestricted after validating the flattened sector index;
+	// this is a coarse connectivity test, not a path or safety guarantee.
 	bool CanMoveToPos(terrain::SArea* area, const springai::AIFloat3& destination);
 	springai::AIFloat3 GetBuildPosition(CCircuitDef* cdef, const springai::AIFloat3& position);
 	springai::AIFloat3 GetMovePosition(terrain::SArea* sourceArea, const springai::AIFloat3& position);
@@ -185,6 +207,10 @@ public:
 	springai::AIFloat3 ShiftPos(CCircuitDef* cdef, const springai::AIFloat3& position, int clusterId, float range, bool isOrtho = false);
 private:
 	std::vector<terrain::SAreaSector>& GetSectorList(terrain::SArea* sourceArea = nullptr);
+	// Helpers below choose a sector from a compatible area or movement type,
+	// caching some results in SArea/SAreaSector. destinationSIndex is an index
+	// into the coarse sector grid. Returned pointers belong to the terrain
+	// snapshot and must not be retained across an uncoordinated area update.
 	terrain::SAreaSector* GetClosestSectorWithAltitude(terrain::SArea* sourceArea, const int destinationSIndex, const int altitude);
 	terrain::SAreaSector* GetClosestSector(terrain::SArea* sourceArea, const int destinationSIndex);
 	terrain::SSector* GetClosestSector(terrain::SImmobileType* sourceIT, const int destinationSIndex);
@@ -218,7 +244,10 @@ public:
 		return (id < 0) ? nullptr : &areaData->immobileType[id];
 	}
 
-	// position must be valid
+	// These helpers require valid in-map positions. They check coarse terrain
+	// suitability/reachability, not exact engine build permission. Safe variants
+	// also check destination threat or influence, not the route. range is an
+	// allowed 2D distance in world units from a reachable sector.
 	bool CanBeBuiltAt(CCircuitDef* cdef, const springai::AIFloat3& position, const float range);  // NOTE: returns false if the area was too small to be recorded
 	bool CanBeBuiltAt(CCircuitDef* cdef, const springai::AIFloat3& position);
 	bool CanBeBuiltAtSafe(CCircuitDef* cdef, const springai::AIFloat3& position);

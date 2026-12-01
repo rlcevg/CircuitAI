@@ -38,7 +38,11 @@ void CAntiCapAction::Update(CCircuitAI* circuit)
 	const float health = unit->GetUnit()->GetHealth();
 	const float maxHealth = unit->GetUnit()->GetMaxHealth();
 	const float captureSpeed = circuit->GetSetupManager()->GetCommChoice()->GetCaptureSpeed();
-	// @see rts/Sim/Units/UnitTypes/Builder.cpp:487-500 (captureMagicNumber)
+	// Recoil's Builder::UpdateCapture derives progress per capture step from
+	// build time, capture speed and health. Estimate progress over the unit's
+	// self-destruct countdown using the configured commander capture speed;
+	// the actual attacker, resource availability and game rules may differ.
+	// @see rts/Sim/Units/UnitTypes/Builder.cpp CBuilder::UpdateCapture (captureMagicNumber)
 	const float magic = (150.0f + (unit->GetCircuitDef()->GetBuildTime() / captureSpeed) * (health + maxHealth) / maxHealth * 0.4f);
 	const float stepToDestr = (unit->GetCircuitDef()->GetSelfDCountdown() + 1) * FRAMES_PER_SEC / magic;
 	if (captureProgress + stepToDestr > 1.f) {

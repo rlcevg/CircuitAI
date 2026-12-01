@@ -472,6 +472,10 @@ bool CTerrainManager::IsObstruct(const AIFloat3& pos) const
 
 void CTerrainManager::AddBusPath(CCircuitUnit* unit, const AIFloat3& toPos, CCircuitDef* mobileDef)
 {
+	// unit is the factory whose exit will be reserved. mobileDef is the moving
+	// unit whose terrain capabilities and footprint are used for the route;
+	// toPos is the desired connection area in world coordinates. This method
+	// only prepares the query: MarkBusPath starts it later.
 	AIFloat3 startPos = unit->GetPos(circuit->GetLastFrame());
 	bool isOK;
 	SArea* area;
@@ -488,6 +492,8 @@ void CTerrainManager::AddBusPath(CCircuitUnit* unit, const AIFloat3& toPos, CCir
 		return;
 	}
 
+	// Move the starting point outside the factory in its facing direction.
+	// If that point is invalid or outside the chosen area, step back one sector.
 	AIFloat3 sectorStep;
 	switch (unit->GetUnit()->GetBuildingFacing()) {
 		default:
@@ -522,6 +528,8 @@ void CTerrainManager::AddBusPath(CCircuitUnit* unit, const AIFloat3& toPos, CCir
 	// NOTE: heuristic in micropather may lead not to closest node, but a bit further,
 	//       as it tests only single end-node.
 	//       Reduce end-nodes in half (interleave) and test manhattan distance to each?
+	// Existing bus routes offer connection targets. Skip their initial portion
+	// so a new route does not immediately connect beside another factory exit.
 	IndexVec targets;
 	for (const auto& kv : busPath) {
 		if (kv.second.pPath != nullptr) {
@@ -546,6 +554,8 @@ void CTerrainManager::AddBusPath(CCircuitUnit* unit, const AIFloat3& toPos, CCir
 
 void CTerrainManager::DelBusPath(CCircuitUnit* unit)
 {
+	// Remove this factory's reservations using the same corridor dimensions
+	// used when marking them, then drop its stored result and pending query.
 	auto it = busPath.find(unit);
 	if (it == busPath.end()) {
 		return;
@@ -583,6 +593,9 @@ void CTerrainManager::DelBusPath(CCircuitUnit* unit)
 
 AIFloat3 CTerrainManager::GetBusPos(CCircuitDef* facDef, const AIFloat3& pos, int& outFacing)
 {
+	// Propose a site beside the completed bus path whose factory is nearest pos.
+	// Check both sides of successive path segments with a perpendicular facing.
+	// If none works, return the original pos and set outFacing to UNIT_NO_FACING.
 	outFacing = UNIT_NO_FACING;
 
 	CCircuitUnit* unit = nullptr;
@@ -818,6 +831,10 @@ void CTerrainManager::ApplyAuthority()
 
 void CTerrainManager::MarkAllyBuildings()
 {
+	// Merge the ID-sorted lists of current and previously marked structures.
+	// Include immobile units from other allied teams. Add reservations for new
+	// structures, remove vanished ones, and retain existing entries. An immobile
+	// builder from another allied team also contributes a build zone.
 	if (markFrame /*+ FRAMES_PER_SEC*/ >= circuit->GetLastFrame()) {
 		return;
 	}
@@ -897,6 +914,8 @@ void CTerrainManager::MarkAllyBuildings()
 
 const CTerrainManager::SearchOffsets& CTerrainManager::GetSearchOffsetTable(int radius)
 {
+	// Cache a square of candidate offsets sorted by squared distance. Larger
+	// requested radii rebuild the table; callers use the prefix they need.
 	static std::vector<SSearchOffset> searchOffsets;
 	unsigned int size = radius * radius * 4;
 	if (size > searchOffsets.size()) {
@@ -975,6 +994,9 @@ const CTerrainManager::SearchOffsetsLow& CTerrainManager::GetSearchOffsetTableLo
 AIFloat3 CTerrainManager::FindBuildSiteLow(CCircuitDef* cdef, const AIFloat3& pos,
 		float searchRadius, int facing, TerrainPredicate& predicate)
 {
+	// Screen coarse cells first, then examine their fine cells. For each
+	// candidate, check reservations and terrain before asking the engine if the
+	// definition can actually be built there. The predicate is the final filter.
 	UnitDef* unitDef = cdef->GetDef();
 	const int xsize = (((facing & 1) == 0) ? unitDef->GetXSize() : unitDef->GetZSize()) / 2;
 	const int zsize = (((facing & 1) == 1) ? unitDef->GetXSize() : unitDef->GetZSize()) / 2;
@@ -1042,6 +1064,11 @@ AIFloat3 CTerrainManager::FindBuildSiteLow(CCircuitDef* cdef, const AIFloat3& po
 AIFloat3 CTerrainManager::FindBuildSiteByMask(CCircuitDef* cdef, const AIFloat3& pos,
 		float searchRadius, int facing, IBlockMask* mask, TerrainPredicate& predicate)
 {
+	// Try offsets in increasing approximate distance. The macros below generate
+	// the same scan for each facing; only the mask-coordinate rotation differs.
+	// STRUCT cells test whether the new footprint overlaps blocking marks;
+	// BLOCK cells test whether its reserved space conflicts with existing marks.
+	// The engine's build test and caller's predicate still decide the final site.
 	int xmsize = mask->GetXSize();
 	int zmsize = mask->GetZSize();
 
@@ -1161,6 +1188,9 @@ AIFloat3 CTerrainManager::FindBuildSiteByMask(CCircuitDef* cdef, const AIFloat3&
 AIFloat3 CTerrainManager::FindBuildSiteByMaskLow(CCircuitDef* cdef, const AIFloat3& pos,
 		float searchRadius, int facing, IBlockMask* mask, TerrainPredicate& predicate)
 {
+	// As above, but screen coarse cells before examining fine positions and the
+	// rotated mask. Coarse occupancy is an approximation and can skip sites that
+	// a full-resolution search would consider.
 	UnitDef* unitDef = cdef->GetDef();
 	int xmsize, zmsize, xssize, zssize;
 	switch (facing) {
@@ -1299,6 +1329,10 @@ AIFloat3 CTerrainManager::FindBuildSiteByMaskLow(CCircuitDef* cdef, const AIFloa
 
 void CTerrainManager::MarkBlockerByMask(const SStructure& building, bool block, IBlockMask* mask)
 {
+	// Rotate the definition's mask into the building's facing, translate it to
+	// placement-grid coordinates, and clip it at map edges. STRUCT cells mark
+	// the footprint; BLOCK cells reserve surrounding space. The same traversal
+	// adds or removes marks depending on block.
 	UnitDef* unitDef = building.cdef->GetDef();
 	int facing = building.facing;
 	const AIFloat3& pos = building.pos;
@@ -1479,6 +1513,9 @@ void CTerrainManager::MarkZoneOwn(const AIFloat3& pos, bool block)
 
 void CTerrainManager::MarkBusPath()
 {
+	// Start pending wide-route searches. When one finishes, extend it along an
+	// existing parent route if appropriate, then reserve a rectangle around each
+	// path cell in the fine placement grid. The callback also removes the query.
 	for (auto& kv : busQueries) {
 		FactoryPathQuery& fpq = kv.second;
 		std::shared_ptr<IPathQuery>& pQuery = fpq.query;
@@ -1546,6 +1583,9 @@ void CTerrainManager::MarkBusPath()
 
 void CTerrainManager::FillParentBusNodes(CPathInfo* pathInfo)
 {
+	// If the new route ends on an existing bus path, append that path's suffix
+	// after the shared cell. This connects the reservation to the existing route;
+	// it operates on grid indices and does not construct world-space waypoints.
 	if (pathInfo->path.empty()) {
 		return;
 	}
@@ -1567,7 +1607,7 @@ void CTerrainManager::FillParentBusNodes(CPathInfo* pathInfo)
 
 void CTerrainManager::SnapPosition(AIFloat3& position)
 {
-	// NOTE: Build-cells have size of (SQURE_SIZE * 2)=16 elmos.
+	// NOTE: Build-cells have size of (SQUARE_SIZE * 2)=16 elmos.
 	//       Build-position in engine is footprint's center, and depends on (size/2)'s oddity.
 	//       With !(size & 2) => !(size/2 & 1) engine treats [0..8) as cell_0, [8..24) as cell_1.
 	//       But CircuitAI treats [0..16) as cell_0, [16..32) as cell_1.
@@ -1769,6 +1809,8 @@ SAreaSector* CTerrainManager::GetClosestSectorWithAltitude(SArea* sourceArea, co
 
 SAreaSector* CTerrainManager::GetClosestSector(SArea* sourceArea, const int destinationSIndex)
 {
+	// The cached answer is per source area and destination sector. On a miss,
+	// compare sector centers in 2D; this does not measure actual route length.
 	auto iAS = sourceArea->sectorClosest.find(destinationSIndex);
 	if (iAS != sourceArea->sectorClosest.end()) {  // It's already been determined
 		return iAS->second;
@@ -1823,6 +1865,9 @@ SSector* CTerrainManager::GetClosestSector(SImmobileType* sourceIT, const int de
 
 SAreaSector* CTerrainManager::GetAlternativeSector(SArea* sourceArea, const int sourceSIndex, SMobileType* destinationMT)
 {
+	// Find a nearby area usable by another movement type. Prefer the smallest
+	// gap between source and destination areas; for equal gaps, prefer a closer
+	// sector adjusted by destination area size. Cache the selected sector.
 	std::vector<SAreaSector>& TMSectors = GetSectorList(sourceArea);
 	auto iMS = TMSectors[sourceSIndex].sectorAlternativeM.find(destinationMT);
 	if (iMS != TMSectors[sourceSIndex].sectorAlternativeM.end()) {  // It's already been determined
@@ -1873,6 +1918,9 @@ SAreaSector* CTerrainManager::GetAlternativeSector(SArea* sourceArea, const int 
 
 SSector* CTerrainManager::GetAlternativeSector(SArea* destinationArea, const int sourceSIndex, SImmobileType* destinationIT)
 {
+	// destinationIT selects a cache entry. The active search below chooses the
+	// closest sector in destinationArea and does not test destinationIT's own
+	// sector map, so this result alone is not proof the structure can be built.
 	std::vector<SAreaSector>& TMSectors = GetSectorList(destinationArea);
 	auto iMS = TMSectors[sourceSIndex].sectorAlternativeI.find(destinationIT);
 	if (iMS != TMSectors[sourceSIndex].sectorAlternativeI.end()) {  // It's already been determined
@@ -1971,7 +2019,9 @@ bool CTerrainManager::CanReachAt(CCircuitUnit* unit, const AIFloat3& destination
 		return unit->GetPos(circuit->GetLastFrame()).SqDistance2D(destination) < SQUARE(range);
 	}
 	SArea* area = unit->GetArea();
-	if (area == nullptr) {  // A flying unit
+	// Flying units have no movement area. Ground units outside mapped areas
+	// can also have a null area, which this check treats as unrestricted.
+	if (area == nullptr) {
 		return true;
 	}
 	const int iS = GetSectorIndex(destination);
@@ -1999,7 +2049,8 @@ bool CTerrainManager::CanReachAtSafe2(CCircuitUnit* unit, const AIFloat3& destin
 
 bool CTerrainManager::CanMobileReachAt(SArea* area, const AIFloat3& destination, const float range)
 {
-	if (area == nullptr) {  // A flying unit
+	// A flying unit can supply a null area, which permits movement here.
+	if (area == nullptr) {
 		return true;
 	}
 	const int iS = GetSectorIndex(destination);

@@ -87,9 +87,9 @@ using SectorPosition = int2;  // AreaData sector's resolution
 class CChokePoint final {
 public:
 	using Id = int;
-	// ChokePoint::middle denotes the "middle" Tile of Geometry(), while
-	// ChokePoint::end1 and ChokePoint::end2 denote its "ends".
-	// It is guaranteed that, among all the Tiles of Geometry(), ChokePoint::middle has the highest altitude value.
+	// The middle node uses the midpoint index of the clustered frontier. The
+	// end nodes use its first and last tiles. The constructor retains a disabled
+	// lake-related adjustment that would move the middle toward a local peak.
 	enum node {end1, middle, end2, node_count};
 
 	CChokePoint(const CGridAnalyzer& ta, Id idx, const CArea* area1, const CArea* area2, const std::deque<TilePosition>& geometry);
@@ -107,8 +107,8 @@ public:
 	bool IsSmall() const { return size < 300.f; }
 
 private:
-	// Returns the position of one of the 3 nodes of this ChokePoint (Cf. node definition).
-	// Note: the returned value is contained in Geometry()
+	// Returns the world position of one of the three nodes, each taken from a
+	// tile of the chokepoint's frontier geometry.
 	const springai::AIFloat3& GetPos(node n) const { assert(n < node_count); return nodes[n]; }
 
 	const Id id;
@@ -210,14 +210,17 @@ public:
 	CTile& operator=(const CTile&) = delete;
 	~CTile() {}
 
-	//  - For each unwalkable Tile, we also mark its 8 neighbours as not walkable.
-	//    According to some tests, this prevents from wrongly pretending one small unit can go by some thin path.
-	// Among the Tiles having Altitude() > 0, the walkable ones are considered Terrain-Tiles, and the other ones Lake-Tiles.
+	// The active loader marks only the grid's unwalkable tiles. An inactive
+	// alternative marks their eight neighbors too. The port's Marine example
+	// describes expanding obstacles to avoid routing through thin passages.
+	// Among tiles with GetAltitude() > 0, walkable ones are terrain tiles and
+	// the others are lake tiles.
 	bool IsWalkable() const { return areaId != 0; }
 
-	// Distance in pixels between the center of this Tile and the center of the nearest Sea-Tile
-	// Sea-Tiles all have their Altitude() equal to 0.
-	// Tiles having Altitude() > 0 are not Sea-Tiles. They can be either Terrain-Tiles or Lake-Tiles.
+	// Clearance is the rounded Euclidean distance between tile centers, in
+	// units of 1/ALTITUDE_SCALE of a tile (1/8 tile). Sea-side tiles and
+	// virtual tiles just outside the map serve as distance origins. Sea
+	// tiles have altitude zero. Terrain and lake tiles have positive altitude.
 	CArea::Altitude GetAltitude() const { return altitude; }
 
 	// Sea-Tiles are unwalkable Tiles that have their Altitude() equal to 0.
@@ -252,15 +255,14 @@ private:
 
 class CSector {  // NxN CTile
 public:
-	// Tile::AreaId() somewhat aggregates the MiniTile::AreaId() values of the 4 x 4 sub-MiniTiles.
-	// Let S be the set of MiniTile::AreaId() values for each walkable MiniTile in this Tile.
-	// If empty(S), returns 0. Note: in this case, no contained MiniTile is walkable, so all of them have their AreaId() == 0.
-	// If S = {a}, returns a (whether positive or negative).
-	// If size(S) > 1 returns -1 (note that -1 is never returned by MiniTile::AreaId()).
+	// Aggregates the nonzero tile area IDs in this sector. Zero means none.
+	// A single distinct ID is retained, including a negative ID for a tiny
+	// area. Differing IDs produce -1, which is reserved for mixed sectors.
+	// A default-size terrain sector contains 4 x 4 slope-map tiles. The
+	// sector size, and therefore this ratio, depends on the map dimensions.
 	CArea::Id GetAreaId() const { return areaId; }
 
-	// Tile::MinAltitude() somewhat aggregates the MiniTile::Altitude() values of the 4 x 4 sub-MiniTiles.
-	// Returns the minimum value.
+	// Minimum altitude among the sector's constituent tiles.
 	CArea::Altitude GetMinAltitude() const { return minAltitude; }
 
 	void SetAreaId(CArea::Id id) { assert((id == -1) || (!areaId && id)); areaId = id; }
@@ -336,16 +338,20 @@ public:
 #endif  // DEBUG_VIS
 };
 
+// Derives strategic areas and choke points from one reference unit's
+// walkability. This analysis is separate from SArea movement regions in
+// TerrainData: a choke here is an area boundary, not a live obstruction test.
+// Tiles use slope-map coordinates; sectors are the coarser terrain grid.
 class CGridAnalyzer final {
 public:
 	struct SConfig {
-		std::string unitName;
-		int lakeMaxTiles;
-		int lakeMaxWidthInTiles;
-		int areaMinTiles;
-		int areasMergeSize;
-		int areasMergeAltitude;
-		int2 tileSize;
+		std::string unitName;  // Reference unit used to determine walkability.
+		int lakeMaxTiles;  // Largest enclosed unwalkable component treated as a lake.
+		int lakeMaxWidthInTiles;  // Maximum component extent in each tile axis.
+		int areaMinTiles;  // Minimum temporary area size retained in final analysis.
+		int areasMergeSize;  // Size threshold used when comparing adjacent areas.
+		int areasMergeAltitude;  // Clearance threshold used in area merging.
+		int2 tileSize;  // Width/height of the slope-resolution analysis grid.
 	};
 	struct SFrontier {
 		CArea::Id areaId1;
@@ -358,6 +364,10 @@ public:
 	CGridAnalyzer& operator=(const CGridAnalyzer&) = delete;
 	~CGridAnalyzer();
 
+	// Load walkability, classify unwalkable components, compute clearance,
+	// split/merge areas, and turn their shared boundaries into choke points.
+	// Here "altitude" measures clearance from sea-side tiles and the map edge.
+	// A sea-side tile is on the border of an unwalkable region classified as sea.
 	void Analyze(circuit::CCircuitAI* circuit);
 	const std::vector<SFrontier>& GetRawFrontier() const { return rawFrontier; }
 

@@ -16,6 +16,11 @@ class CApproxMNK final {
 public:
 	using Vector = std::vector<float>;
 
+	// Fit Y from X with a degree-n polynomial by equal-weight least squares:
+	// choose coefficients that minimize the sum of squared prediction errors.
+	// GetValueAt evaluates that fitted polynomial at a requested X value.
+	// Requires n <= 4, equal-sized inputs, more than n samples, and
+	// nonsingular normal equations.
 	CApproxMNK(unsigned int n, const Vector& X, const Vector& Y);
 	~CApproxMNK();
 

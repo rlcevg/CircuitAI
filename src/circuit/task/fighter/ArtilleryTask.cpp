@@ -153,6 +153,10 @@ void CArtilleryTask::OnUnitIdle(CCircuitUnit* unit)
 
 CEnemyInfo* CArtilleryTask::FindTarget(CCircuitUnit* unit, const AIFloat3& pos)
 {
+	// Require current radar or line-of-sight contact. If the artillery's
+	// position is safe or it is a plane, it can select an eligible static
+	// target in range. Collect other eligible positions in enemyPositions for
+	// pathing. Under threat, only collect targets outside weapon range.
 	CCircuitAI* circuit = manager->GetCircuit();
 	CThreatMap* threatMap = circuit->GetThreatMap();
 	CCircuitDef* cdef = unit->GetCircuitDef();
@@ -228,7 +232,8 @@ CEnemyInfo* CArtilleryTask::FindTarget(CCircuitUnit* unit, const AIFloat3& pos)
 			return bestTarget;
 		}
 	} else {
-		// Avoid closest units and choose safe position
+		// When threatened, collect eligible static targets outside weapon range
+		// for a path query; the eventual path endpoint is checked for threat.
 		for (auto& kv : enemies) {
 			CEnemyInfo* enemy = kv.second;
 			if (enemy->IsHidden()
@@ -272,6 +277,9 @@ CEnemyInfo* CArtilleryTask::FindTarget(CCircuitUnit* unit, const AIFloat3& pos)
 
 void CArtilleryTask::ApplyTargetPath(const CQueryPathMulti* query)
 {
+	// The query owns the selected path and identifies its unit. Use the path
+	// only if it has waypoints and its endpoint is at or below the threat threshold;
+	// otherwise search for a safe fallback position.
 	const std::shared_ptr<CPathInfo>& pPath = query->GetPathInfo();
 	CCircuitUnit* unit = query->GetUnit();
 
