@@ -44,6 +44,7 @@
 #include "Economy.h"
 #include "Resource.h"
 #include "SkirmishAI.h"
+#include "File.h"
 #include "WrappUnit.h"
 #include "WrappTeam.h"
 #include "OptionValues.h"
@@ -52,6 +53,8 @@
 #include "Cheats.h"
 //#include "WrappCurrentCommand.h"
 
+#include <algorithm>
+#include <cctype>
 #include <regex>
 #include <fstream>
 
@@ -1475,9 +1478,17 @@ std::string CCircuitAI::InitOptions()
 		isCommMerge = StringToBool(value);
 	}
 
+	bool hasExplicitAllyBase = false;
 	value = options->GetValueByKey("ally_base");
-	if (value != nullptr) {
-		allyZoneRange = StringToInt(value);
+	if ((value != nullptr) && (strlen(value) > 0)) {
+		const int optRange = StringToInt(value);
+		if (optRange >= 0) {
+			allyZoneRange = optRange;
+			hasExplicitAllyBase = true;
+		}
+	}
+	if (!hasExplicitAllyBase) {
+		allyZoneRange = ResolveAllyZoneRange();
 	}
 
 	if (!gameAttribute->IsInitialized()) {
@@ -1491,6 +1502,62 @@ std::string CCircuitAI::InitOptions()
 
 	delete options;
 	return profile;
+}
+
+int CCircuitAI::ResolveAllyZoneRange() const
+{
+	std::string mode = "auto";
+	bool isCampaign = false;
+
+	const char* setupScript = game->GetSetupScript();
+	if (setupScript != nullptr) {
+		std::string script(setupScript);
+		std::string modoptionsTag("[modoptions]");
+		std::string::const_iterator bodyBegin = std::search(
+				script.begin(), script.end(),
+				modoptionsTag.begin(), modoptionsTag.end(),
+				[](unsigned char ch1, unsigned char ch2) { return std::tolower(ch1) == ch2; }
+		);
+		if (bodyBegin != script.end()) {
+			std::advance(bodyBegin, modoptionsTag.length());
+			std::string::const_iterator bodyEnd = utils::EndInBraces(bodyBegin, script.end());
+
+			std::smatch match;
+			std::regex patternAvoid("\\bai_avoid_player_base\\s*=\\s*([^;\\s]+)\\s*;", std::regex::ECMAScript | std::regex::icase);
+			if (std::regex_search(bodyBegin, bodyEnd, match, patternAvoid)) {
+				mode = match[1].str();
+				std::transform(mode.begin(), mode.end(), mode.begin(), [](unsigned char c) {
+					return static_cast<char>(std::tolower(c));
+				});
+			}
+
+			std::regex patternCampaign("\\bsingleplayercampaignbattleid\\s*=\\s*([^;\\s]+)\\s*;", std::regex::ECMAScript | std::regex::icase);
+			if (std::regex_search(bodyBegin, bodyEnd, match, patternCampaign)) {
+				const std::string battleId = match[1].str();
+				isCampaign = !battleId.empty() && (battleId != "-1");
+			}
+		}
+	}
+
+	if (mode == "off") {
+		return 0;
+	}
+	if ((mode == "factories") || (mode == "territory")) {
+		return 576;
+	}
+	if (mode == "wide") {
+		return 768;
+	}
+	if (mode == "auto") {
+		if (isCampaign) {
+			return 0;
+		}
+		File* file = callback->GetFile();
+		const bool isMission = (file != nullptr) && (file->GetSize("mission.lua") > 0);
+		delete file;
+		return isMission ? 0 : 576;
+	}
+	return 0;
 }
 
 CCircuitDef* CCircuitAI::GetCircuitDef(const char* name)
