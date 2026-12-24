@@ -244,6 +244,7 @@ public:
 	bool IsAbleToAssist()  const { return isAbleToAssist; }
 	bool IsAssistable()    const { return buildTime < 1e6f; }
 	bool IsBuilder()       const { return !buildOptions.empty(); }
+	bool IsAllyZone()      const { return isAllyZone; }
 
 	void SetIsMex(bool value) { isMex = value; }
 	bool IsMex() const { return isMex; }
@@ -349,6 +350,7 @@ private:
 	bool isMex : 1;
 	bool isPylon : 1;
 	bool isAssist : 1;
+	bool isAllyZone : 1;
 	// ---- Bit fields ---- END
 
 	float health;

@@ -42,10 +42,10 @@ local options = {
 	{ -- number
 		key     = 'ally_base',
 		name    = 'Avoid building in allied bases',
-		desc    = 'Range of an avoidance zone near allied factories',
+		desc    = 'Range of an avoidance zone near allied factories (-1 = follow game modoption, 0 = disabled)',
 		type    = 'number',
 		section = 'performance',
-		def     = 0,  -- ceil(multiples of 128) in elmos
+		def     = -1,  -- -1 = auto/modoption, 0 = off, >0 = ceil(multiples of 128) in elmos
 	},
 -- 	{ -- number (int->uint)
 -- 		key     = 'random_seed',

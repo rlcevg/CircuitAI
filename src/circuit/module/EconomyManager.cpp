@@ -873,17 +873,26 @@ IBuilderTask* CEconomyManager::UpdateEnergyTasks(const AIFloat3& position, CCirc
 		}
 	} else {
 		const AIFloat3& startPos = circuit->GetSetupManager()->GetBasePos();
-		int index = metalMgr->FindNearestCluster(startPos);
+		const CMetalData::Clusters& clusters = metalMgr->GetClusters();
+		CMetalData::PointPredicate predicate = [&clusters, terrainMgr](int index) {
+			return !terrainMgr->IsZoneAlly(clusters[index].position);
+		};
+		int index = metalMgr->FindNearestCluster(startPos, predicate);
+		if (index < 0) {
+			index = metalMgr->FindNearestCluster(startPos);
+		}
 		if (index >= 0) {
-			const CMetalData::Clusters& clusters = metalMgr->GetClusters();
 			buildPos = clusters[index].position;
 
 			// TODO: Calc enemy vector and move position into opposite direction
-			AIFloat3 mapCenter(circuit->GetTerrainManager()->GetTerrainWidth() / 2, 0, circuit->GetTerrainManager()->GetTerrainHeight() / 2);
+			AIFloat3 mapCenter(terrainMgr->GetTerrainWidth() / 2, 0, terrainMgr->GetTerrainHeight() / 2);
 			buildPos += (buildPos - mapCenter).Normalize2D() * 300.0f * (bestDef->GetCostM() / energyDefs.GetFirstDef()->GetCostM());
 			CCircuitDef* bdef = (unit == nullptr) ? bestDef : unit->GetCircuitDef();
 			CTerrainManager::CorrectPosition(buildPos);
-			buildPos = circuit->GetTerrainManager()->GetBuildPosition(bdef, buildPos);
+			buildPos = terrainMgr->GetBuildPosition(bdef, buildPos);
+			if (utils::is_valid(buildPos) && terrainMgr->IsZoneAlly(buildPos)) {
+				buildPos = terrainMgr->GetBuildPosition(bdef, startPos);
+			}
 		}
 	}
 

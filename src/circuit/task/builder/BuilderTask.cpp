@@ -256,8 +256,14 @@ void IBuilderTask::OnUnitIdle(CCircuitUnit* unit)
 	} else if (buildFails <= TASK_RETRIES) {
 		RemoveAssignee(unit);
 	} else if (target == nullptr) {
+		const AIFloat3 pos = buildPos;
+		CCircuitDef* bdef = buildDef;
+		const int bfacing = facing;
+		CTerrainManager* terrainMgr = manager->GetCircuit()->GetTerrainManager();
 		manager->AbortTask(this);
-		manager->GetCircuit()->GetTerrainManager()->AddBlocker(buildDef, buildPos, facing);  // FIXME: Remove blocker on timer? Or when air con appears
+		if (utils::is_valid(pos) && (bdef != nullptr)) {
+			terrainMgr->AddBlocker(bdef, pos, bfacing);  // FIXME: Remove blocker on timer? Or when air con appears
+		}
 	}
 }
 

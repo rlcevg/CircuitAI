@@ -30,6 +30,8 @@
 #include "Lua.h"
 #endif
 
+#include <algorithm>
+
 namespace circuit {
 
 using namespace springai;
@@ -441,7 +443,7 @@ bool CTerrainManager::IsZoneAlly(const AIFloat3& pos) const
 
 float CTerrainManager::SetAllyZoneRange(float range)
 {
-	allyZoneCells = int(range * 2) / (GRID_RATIO_ALLY * BUILD_SQUARE_SIZE);
+	allyZoneCells = std::max(0, int(range * 2) / (GRID_RATIO_ALLY * BUILD_SQUARE_SIZE));
 	return allyZoneCells * GRID_RATIO_ALLY * BUILD_SQUARE_SIZE / 2;
 }
 
@@ -486,7 +488,7 @@ void CTerrainManager::MarkAllyBuildings()
 		if (!building.cdef->IsMex()) {  // mex positions are marked on start and must not change
 			MarkBlocker(building, true);
 		}
-		if (building.cdef->IsBuilder()) {
+		if (building.cdef->IsAllyZone()) {
 			MarkZoneAlly(building.pos, true);
 		}
 	};
@@ -494,7 +496,7 @@ void CTerrainManager::MarkAllyBuildings()
 		if (!building.cdef->IsMex()) {  // mex positions are marked on start and must not change
 			MarkBlocker(building, false);
 		}
-		if (building.cdef->IsBuilder()) {
+		if (building.cdef->IsAllyZone()) {
 			MarkZoneAlly(building.pos, false);
 		}
 	};

@@ -194,6 +194,7 @@ public:
 	int GetAllyZoneRange() const { return allyZoneRange; }
 private:
 	std::string InitOptions();
+	int ResolveAllyZoneRange() const;
 	bool isCheating;
 	bool isAllyAware;
 	bool isCommMerge;

@@ -128,6 +128,7 @@ CCircuitDef::CCircuitDef(CCircuitAI* circuit, UnitDef* def, std::unordered_set<I
 		, isMex(false)
 		, isPylon(false)
 		, isAssist(false)
+		, isAllyZone(false)
 		, stockCost(.0f)
 		, jumpRange(.0f)
 		, retreat(-1.f)
@@ -178,6 +179,9 @@ CCircuitDef::CCircuitDef(CCircuitAI* circuit, UnitDef* def, std::unordered_set<I
 	// Factory: def->IsBuilder() && !def->GetYardMap(0).empty() && !def->GetBuildOptions().empty()
 
 	const std::map<std::string, std::string>& customParams = def->GetCustomParams();
+	isAllyZone = !IsMobile() && IsBuilder()
+		&& (customParams.find("child_of_factory") == customParams.end())
+		&& (customParams.find("missile_silo_capacity") == customParams.end());
 	auto it = customParams.find("canjump");
 	isAbleToJump = (it != customParams.end()) && (utils::string_to_int(it->second) == 1);
 	if (isAbleToJump) {
