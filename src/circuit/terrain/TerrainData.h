@@ -52,17 +52,42 @@ struct STerrainMapImmobileType;
 struct STerrainMapSector;
 
 struct STerrainMapAreaSector {
+	// Caches of GetAlternativeSector, most sectors never get one
+	struct SAlternative {
+		// Use this to find the closest sector useable by a unit with a different MoveType, the 0 pointer may be valid as a key index
+		std::map<STerrainMapMobileType*, STerrainMapAreaSector*> sectorM;
+		std::map<STerrainMapImmobileType*, STerrainMapSector*> sectorI;
+	};
+
 	STerrainMapAreaSector() :
 		S(nullptr),
 		area(nullptr)
 	{};
+	STerrainMapAreaSector(const STerrainMapAreaSector& o) :
+		S(o.S),
+		area(o.area),
+		alternative(o.alternative ? new SAlternative(*o.alternative) : nullptr)
+	{};
+	STerrainMapAreaSector& operator=(const STerrainMapAreaSector& o) {
+		S = o.S;
+		area = o.area;
+		alternative.reset(o.alternative ? new SAlternative(*o.alternative) : nullptr);
+		return *this;
+	}
+	STerrainMapAreaSector(STerrainMapAreaSector&&) noexcept = default;
+	STerrainMapAreaSector& operator=(STerrainMapAreaSector&&) noexcept = default;
+
+	SAlternative& GetAlternative() {
+		if (alternative == nullptr) {
+			alternative.reset(new SAlternative);
+		}
+		return *alternative;
+	}
 
 	// NOTE: some of these values are loaded as they become needed, use GlobalTerrainMap functions
 	STerrainMapSector* S;  // always valid
 	STerrainMapArea* area;  // The TerrainMapArea this sector belongs to, otherwise = 0 until
-	// Use this to find the closest sector useable by a unit with a different MoveType, the 0 pointer may be valid as a key index
-	std::map<STerrainMapMobileType*, STerrainMapAreaSector*> sectorAlternativeM;  // uninitialized
-	std::map<STerrainMapImmobileType*, STerrainMapSector*> sectorAlternativeI;  // uninitialized
+	std::unique_ptr<SAlternative> alternative;  // created on first use
 };
 
 struct STerrainMapArea {

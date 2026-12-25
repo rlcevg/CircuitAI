@@ -1339,9 +1339,12 @@ STerrainMapSector* CTerrainManager::GetClosestSector(STerrainMapImmobileType* so
 STerrainMapAreaSector* CTerrainManager::GetAlternativeSector(STerrainMapArea* sourceArea, const int sourceSIndex, STerrainMapMobileType* destinationMT)
 {
 	std::vector<STerrainMapAreaSector>& TMSectors = GetSectorList(sourceArea);
-	auto iMS = TMSectors[sourceSIndex].sectorAlternativeM.find(destinationMT);
-	if (iMS != TMSectors[sourceSIndex].sectorAlternativeM.end()) {  // It's already been determined
-		return iMS->second;
+	if (TMSectors[sourceSIndex].alternative != nullptr) {
+		const auto& sectorM = TMSectors[sourceSIndex].alternative->sectorM;
+		auto iMS = sectorM.find(destinationMT);
+		if (iMS != sectorM.end()) {  // It's already been determined
+			return iMS->second;
+		}
 	}
 
 	if (destinationMT == nullptr) {  // flying unit movetype
@@ -1382,16 +1385,19 @@ STerrainMapAreaSector* CTerrainManager::GetAlternativeSector(STerrainMapArea* so
 		}
 	}
 
-	TMSectors[sourceSIndex].sectorAlternativeM[destinationMT] = bestAS;
+	TMSectors[sourceSIndex].GetAlternative().sectorM[destinationMT] = bestAS;
 	return bestAS;
 }
 
 STerrainMapSector* CTerrainManager::GetAlternativeSector(STerrainMapArea* destinationArea, const int sourceSIndex, STerrainMapImmobileType* destinationIT)
 {
 	std::vector<STerrainMapAreaSector>& TMSectors = GetSectorList(destinationArea);
-	auto iMS = TMSectors[sourceSIndex].sectorAlternativeI.find(destinationIT);
-	if (iMS != TMSectors[sourceSIndex].sectorAlternativeI.end()) {  // It's already been determined
-		return iMS->second;
+	if (TMSectors[sourceSIndex].alternative != nullptr) {
+		const auto& sectorI = TMSectors[sourceSIndex].alternative->sectorI;
+		auto iMS = sectorI.find(destinationIT);
+		if (iMS != sectorI.end()) {  // It's already been determined
+			return iMS->second;
+		}
 	}
 
 	STerrainMapSector* closestS = nullptr;
@@ -1411,7 +1417,7 @@ STerrainMapSector* CTerrainManager::GetAlternativeSector(STerrainMapArea* destin
 		}
 	}
 
-	TMSectors[sourceSIndex].sectorAlternativeI[destinationIT] = closestS;
+	TMSectors[sourceSIndex].GetAlternative().sectorI[destinationIT] = closestS;
 	return closestS;
 }
 
