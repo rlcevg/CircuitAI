@@ -690,8 +690,7 @@ void CTerrainData::UpdateAreas()
 		for (auto& as : itmt->sector) {
 			as.area = nullptr;
 			// TODO: Use previous sectorAlternativeM/I and update it?
-			as.sectorAlternativeM.clear();
-			as.sectorAlternativeI.clear();
+			as.alternative.reset();
 		}
 		itmt->area.clear();
 		++itmt;
