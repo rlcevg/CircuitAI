@@ -26,10 +26,16 @@ endif()
 # angelscript native calling convention for arm64 needs a hand-written assembly
 # stub (CallARM64 et al.). The C/C++ source glob never picks up the .S file, so
 # add it explicitly. macOS/Mach-O needs the xcode variant (underscore-mangled
-# symbols) regardless of compiler; the generic glob handles the .cpp half.
-if (APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
-	enable_language(ASM)
-	set(additionalSources  ${additionalSources} ${CMAKE_CURRENT_SOURCE_DIR}/src/lib/angelscript/source/as_callfunc_arm64_xcode.S)
+# symbols) regardless of compiler, Linux and other ELF targets the gcc variant;
+# the generic glob handles the .cpp half.
+if (CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
+	if (APPLE)
+		enable_language(ASM)
+		set(additionalSources  ${additionalSources} ${CMAKE_CURRENT_SOURCE_DIR}/src/lib/angelscript/source/as_callfunc_arm64_xcode.S)
+	elseif (UNIX)
+		enable_language(ASM)
+		set(additionalSources  ${additionalSources} ${CMAKE_CURRENT_SOURCE_DIR}/src/lib/angelscript/source/as_callfunc_arm64_gcc.S)
+	endif ()
 endif ()
 
 set(additionalLibraries    ${Cpp_AIWRAPPER_TARGET} CUtils)  # can't use Tracy::TracyClient in dll, requires -fPIC
